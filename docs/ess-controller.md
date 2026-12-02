@@ -2,7 +2,8 @@
 
 > **Status:** design draft for a new feature of
 > [`victron-vebus-hacs`](https://github.com/tubalainen/victron-vebus-hacs), reviewed
-> once (§14). The controller itself is not implemented yet.
+> once (§14). The integration changes I1–I7 (§5.7) are in 1.1.16; the controller
+> itself is not implemented yet.
 >
 > **Gate:** hardware test H1 (§9.4) must pass before the controller is built beyond
 > the pure logic and tests. Its result decides the release behaviour (§7.3).
@@ -82,7 +83,7 @@ All of this is behind the experimental option *Enable ESS external control*.
 | Entity (translation key) | Type | Behaviour |
 |---|---|---|
 | `ess_grid_setpoint` | number | W. Positive = take from grid. One per phase master. |
-| `ess_external_control` | switch | Sends the setpoint only while on. Re-sent at least every 10 s. Off → writes 0 W **today; to be changed (I1, K1)**. Always starts **off** after a restart. |
+| `ess_external_control` | switch | Sends the setpoint only while on. Re-sent at least every 10 s. Off → writes the hold setpoint once (since 1.1.16, I1; 0 W before). Always starts **off** after a restart. |
 | `ess_disable_charge` | switch | ESS assistant flag |
 | `ess_disable_feed_in` | switch | ESS assistant flag |
 | `ess_active_setpoint` | sensor | What the assistant currently uses |
