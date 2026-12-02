@@ -1043,6 +1043,34 @@ tests can be built in parallel with H1.
 4. The controller wiring, Reconfigure flow, self-test and preflight.
 5. Profile B with the Ferroamp conditions last.
 
+### Implementation notes (pure logic)
+
+`logic.py`, `health.py`, `surplus.py` and `watchdog.py` exist, with tests in
+`tests/ess_controller/`. They follow the design above, with these decisions:
+
+- **Surplus feedback (§6.3).** When the Multi takes `surplus_w` more, the house
+  exports that much less, and Ferroamp's house load grows by as much if it includes
+  the Multi. Used as written, the pseudocode would take only part of the surplus or
+  switch on and off around the threshold. The filter averages the **gross** export
+  (measured export + the surplus applied at the time), and the PV check compares with
+  the house load minus the Multi's share. Profile B also waits for half a filled
+  window before taking anything.
+- **Voltage gate (V8).** Below `v_hold` discharging stops at once (fail towards the
+  grid); only the way back to discharging waits `min_dwell_s`. Entering SAFE_HOLD
+  starts in hold.
+- **Charge block (§7.10)** clamps to the hold setpoint including `hold_trim`, so the
+  battery is neither charged from the grid nor discharged.
+- **Escalated SAFE_HOLD** (from DEGRADED after `degraded_timeout_s`) is left only when
+  the optional inputs are OK for 3 cycles too; otherwise it would cycle every 10
+  minutes.
+- **Link back after RELEASE** goes to HANDBACK (`link_restored`), never to NORMAL
+  (C3).
+- **Read-back check (S7).** `ess_active_setpoint` is read round-robin with the other
+  slow values, so the mismatch timeout is in seconds and must cover that round, not
+  3 cycles.
+- **SoC synchronisation.** The time of the last full charge must be kept across
+  restarts by the wiring; without it the controller counts from its start.
+
 ## 15. References
 
 - Victron: [ESS mode 2 and 3](https://victronenergy.com/live/_export/xhtml/ess:ess_mode_2_and_3)

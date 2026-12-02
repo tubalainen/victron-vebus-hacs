@@ -46,7 +46,10 @@ module = "homeassistant.*"
 implicit_reexport = true
 
 [[tool.mypy.overrides]]
-module = "custom_components.victron_vebus.vebus.*"
+module = [
+    "custom_components.victron_vebus.vebus.*",
+    "custom_components.victron_vebus.ess_controller.*",
+]
 strict = true
 
 # voluptuous is an alias of probatio in Home Assistant >= 2026.9; keep using it
