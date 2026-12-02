@@ -142,7 +142,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         self.system_device_id: str | None = None
         # ESS external control: setpoints by phase master address, in the
         # Home Assistant / GX sign (positive = take power from the grid).
-        self.ess_control = False
+        self._ess_control = False
         self.ess_setpoints: dict[int, float] = {}
         self._ess_written: dict[int, tuple[int, float]] = {}
         # What is written when control stops (never 0 W), and the margin of
@@ -265,6 +265,18 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         )
 
     @property
+    def ess_control(self) -> bool:
+        """Return True while Home Assistant controls the ESS setpoint."""
+        return self._ess_control
+
+    @ess_control.setter
+    def ess_control(self, enabled: bool) -> None:
+        # No long-frame sessions while in control: they hold the bus and
+        # would delay the setpoint refresh (I6).
+        self._ess_control = enabled
+        self.client.long_frames_blocked = enabled
+
+    @property
     def battery_limits_enabled(self) -> bool:
         """Return True if Battery Operational Limits are enabled and supported."""
         return bool(
@@ -343,6 +355,9 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
     async def _async_retry_ranges(self) -> None:
         """Read missing setting ranges and announce the entities they allow."""
         if not self.config_entry.options.get(CONF_ENABLE_CONTROLS, False):
+            return
+        if self.client.long_frames_blocked:
+            # Ranges are read in long-frame mode; not while ESS control is on.
             return
         now = time.monotonic()
         if now < self._ranges_retry_at:

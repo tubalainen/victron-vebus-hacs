@@ -46,6 +46,10 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   `victron_vebus` actions. Reading, and the *Allow critical changes* switch, still work.
   The *ESS external control* switch shows who is in control (*Controlled by*). Nothing
   takes the lock yet.
+- **No setting changes while in control (1.1.16).** Changing or saving a setting
+  holds the bus for a long-frame session, which could delay the setpoint refresh. While
+  *ESS external control* is on, these are refused with a message, and setting ranges
+  that are still missing are not read. Settings are still read as usual.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over

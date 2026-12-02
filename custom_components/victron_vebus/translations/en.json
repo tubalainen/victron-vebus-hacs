@@ -823,6 +823,9 @@
     },
     "ess_control_disabled": {
       "message": "ESS external control is turned off in the integration settings."
+    },
+    "ess_control_active": {
+      "message": "Settings can't be changed or saved while ESS external control is on: the long write would delay the setpoint refresh. Turn ESS external control off first."
     }
   },
   "issues": {

@@ -37,7 +37,7 @@ from .const import (
     SERVICE_SET_SETTING,
 )
 from .coordinator import VeBusConfigEntry, VeBusCoordinator
-from .vebus import Mode, VeBusError, VeBusNotSupportedError
+from .vebus import Mode, VeBusBusyError, VeBusError, VeBusNotSupportedError
 from .vebus.const import MIN_FIRMWARE_FORCE_CHARGE, MIN_FIRMWARE_RAM_ONLY_WRITE
 
 BASE_SCHEMA: dict[vol.Marker, object] = {
@@ -120,6 +120,10 @@ async def _run(call: Awaitable[object]) -> None:
             translation_domain=DOMAIN,
             translation_key="invalid_value",
             translation_placeholders={"error": str(err)},
+        ) from err
+    except VeBusBusyError as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ess_control_active"
         ) from err
     except VeBusNotSupportedError as err:
         raise ServiceValidationError(

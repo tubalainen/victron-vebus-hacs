@@ -442,3 +442,75 @@ async def test_refresh_pause_ends_by_itself(
     coordinator.client.stats.boot_frames += 1
     await coordinator._async_periodic_writes()
     assert coordinator.ess_refresh_paused_since is None
+
+
+# ---------------------------------------------------------------------------
+# I6: no long-frame sessions while ESS control is on
+
+
+async def test_no_long_frames_while_in_control(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Setting writes, saving and range reads wait until control is off."""
+    fake_mk3.device.enable_ess()
+    entry = _entry()
+    coordinator = await _setup(hass, entry)
+    float_voltage = f"number.{PREFIX}_float_voltage"
+    await _call(
+        hass,
+        "switch",
+        "turn_on",
+        {"entity_id": f"switch.{PREFIX}_allow_critical_changes"},
+    )
+    await _control(hass, True)
+    assert coordinator.client.long_frames_blocked is True
+    writes = list(fake_mk3.device.writes)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(
+            hass, "number", "set_value", {"entity_id": float_voltage, "value": 27.0}
+        )
+    assert err.value.translation_key == "ess_control_active"
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(
+            hass,
+            DOMAIN,
+            "set_setting",
+            {
+                "config_entry_id": entry.entry_id,
+                "acknowledge_risk": True,
+                "setting": "float_voltage",
+                "value": 27.0,
+            },
+        )
+    assert err.value.translation_key == "ess_control_active"
+    assert fake_mk3.device.writes == writes
+
+    # Missing ranges aren't read in the background either.
+    coordinator._ranges_retry_at = 0
+    with patch.object(
+        coordinator.client, "complete_setting_info", side_effect=AssertionError
+    ):
+        await coordinator._async_periodic_writes()
+
+    await _control(hass, False)
+    assert coordinator.client.long_frames_blocked is False
+    await _call(
+        hass, "number", "set_value", {"entity_id": float_voltage, "value": 27.0}
+    )
+    assert len(fake_mk3.device.writes) == len(writes) + 1
+
+
+async def test_reset_unblocks_long_frames(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Control stopped by a restart or unload no longer blocks settings."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    await _control(hass, True)
+    coordinator.client.stats.boot_frames += 1
+    await coordinator._async_periodic_writes()
+    assert coordinator.client.long_frames_blocked is False
+    await _control(hass, True)
+    await coordinator.async_release()
+    assert coordinator.client.long_frames_blocked is False

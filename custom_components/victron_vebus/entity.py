@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER, SIGNAL_RANGES
 from .coordinator import VeBusCoordinator
-from .vebus import VeBusError, VeBusNotSupportedError
+from .vebus import VeBusBusyError, VeBusError, VeBusNotSupportedError
 
 
 @callback
@@ -133,6 +133,10 @@ class VeBusEntity(CoordinatorEntity[VeBusCoordinator]):
                 translation_domain=DOMAIN,
                 translation_key="invalid_value",
                 translation_placeholders={"error": str(err)},
+            ) from err
+        except VeBusBusyError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="ess_control_active"
             ) from err
         except VeBusNotSupportedError as err:
             raise ServiceValidationError(

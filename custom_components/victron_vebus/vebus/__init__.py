@@ -6,6 +6,7 @@ on its own (see ``tools/vebus_cli.py``).
 
 from .client import (
     DeviceIdentity,
+    VeBusBusyError,
     VeBusClient,
     VeBusConnectionError,
     VeBusError,
@@ -55,6 +56,7 @@ __all__ = [
     "RamVar",
     "Setting",
     "SettingFlag",
+    "VeBusBusyError",
     "VeBusClient",
     "VeBusConnectionError",
     "VeBusError",
