@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+import inspect
 
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -115,8 +116,16 @@ class VeBusEntity(CoordinatorEntity[VeBusCoordinator]):
     async def async_device_call[T](self, call: Awaitable[T]) -> T:
         """Run a command on the device and publish the resulting state.
 
-        Errors become translated Home Assistant exceptions.
+        Errors become translated Home Assistant exceptions. Refused while
+        someone (the ESS controller) owns the device's control.
         """
+        if self.coordinator.ess_owner is not None:
+            if inspect.iscoroutine(call):
+                call.close()
+            name = self.name if isinstance(self.name, str) else None
+            self.coordinator.require_not_owned(
+                name or self.entity_id or self.entity_description.key
+            )
         try:
             result = await call
         except ValueError as err:

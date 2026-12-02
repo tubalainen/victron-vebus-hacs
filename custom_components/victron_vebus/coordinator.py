@@ -154,6 +154,9 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         self.ess_write_failures_total = 0
         self.ess_last_write_error: str | None = None
         self.ess_last_write_ok: datetime | None = None
+        # Ownership lock (I4): while set, e.g. by the ESS controller, the
+        # entities and actions that change the device are refused.
+        self.ess_owner: str | None = None
         # Battery Operational Limits, sent on every poll once set.
         self.battery_limits: BatteryLimits | None = None
         self._battery_limits_timeout_logged = False
@@ -648,8 +651,41 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         _LOGGER.debug("Critical changes are locked again")
         self.async_update_listeners()
 
+    @callback
+    def async_claim_ownership(self, owner: str) -> None:
+        """Take ownership of the device's control, e.g. for the ESS controller.
+
+        While owned, every entity and action that changes the device is
+        refused (docs/ess-controller.md S13). The owner itself calls the
+        coordinator directly. Raises ValueError if someone else owns it.
+        """
+        if self.ess_owner not in (None, owner):
+            raise ValueError(f"The device is already controlled by {self.ess_owner}")
+        self.ess_owner = owner
+        _LOGGER.info("The %s took over control of the device", owner)
+        self.async_update_listeners()
+
+    @callback
+    def async_release_ownership(self, owner: str) -> None:
+        """Give up ownership taken with async_claim_ownership."""
+        if self.ess_owner != owner:
+            return
+        self.ess_owner = None
+        _LOGGER.info("The %s handed control of the device back", owner)
+        self.async_update_listeners()
+
+    def require_not_owned(self, action: str) -> None:
+        """Refuse a change while someone owns the device's control."""
+        if self.ess_owner is not None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="device_owned",
+                translation_placeholders={"action": action, "owner": self.ess_owner},
+            )
+
     def require_critical_allowed(self, action: str, risk: str) -> None:
         """Refuse a critical change unless "Allow critical changes" is on."""
+        self.require_not_owned(action)
         if not self.critical_allowed:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,

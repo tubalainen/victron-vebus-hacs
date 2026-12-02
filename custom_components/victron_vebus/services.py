@@ -96,7 +96,9 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> VeBusCoordinator:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="controls_disabled"
         )
-    return entry.runtime_data.coordinator
+    coordinator = entry.runtime_data.coordinator
+    coordinator.require_not_owned(f"{DOMAIN}.{call.service}")
+    return coordinator
 
 
 def _not_supported(feature: str) -> ServiceValidationError:

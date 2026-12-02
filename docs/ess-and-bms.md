@@ -39,6 +39,13 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   writes in a row and in total, and the time of the last successful write, as
   attributes. A successful write resets the count in a row. The diagnostics also show
   the last error.
+- **Ownership lock (1.1.16, for the planned ESS controller).** While the ESS
+  controller (see [ESS controller design](ess-controller.md)) controls the Multi, every
+  entity and action that changes the device is refused with a message naming it: the
+  ESS switches and setpoints, the mode, the settings and features, the buttons and all
+  `victron_vebus` actions. Reading, and the *Allow critical changes* switch, still work.
+  The *ESS external control* switch shows who is in control (*Controlled by*). Nothing
+  takes the lock yet.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over

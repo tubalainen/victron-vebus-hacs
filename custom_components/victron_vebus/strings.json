@@ -608,6 +608,9 @@
           },
           "last_successful_write": {
             "name": "Last successful write"
+          },
+          "controlled_by": {
+            "name": "Controlled by"
           }
         }
       },
@@ -805,6 +808,9 @@
     },
     "critical_locked": {
       "message": "{action} is a critical change: {risk}. Turn on \"Allow critical changes\" first; it turns itself off again after 10 minutes."
+    },
+    "device_owned": {
+      "message": "{action} is refused while the {owner} controls the Multi. Turn the {owner} off first."
     },
     "nothing_to_save": {
       "message": "No settings were changed since the Multi last started or since the last save."

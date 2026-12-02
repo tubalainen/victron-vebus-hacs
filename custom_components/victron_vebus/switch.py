@@ -362,13 +362,14 @@ class VeBusEssControlSwitch(VeBusEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Report the failed ESS writes and the last successful one."""
+        """Report the failed ESS writes, the last successful one and the owner."""
         coordinator = self.coordinator
         last_ok = coordinator.ess_last_write_ok
         return {
             "write_failures": coordinator.ess_write_failures,
             "write_failures_total": coordinator.ess_write_failures_total,
             "last_successful_write": last_ok.isoformat() if last_ok else None,
+            "controlled_by": coordinator.ess_owner,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:

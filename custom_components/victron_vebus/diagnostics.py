@@ -41,6 +41,7 @@ async def async_get_config_entry_diagnostics(
         "ess_records": {str(k): v for k, v in client.ess_records.items()},
         "ess_control": coordinator.ess_control,
         "ess_setpoints": {str(k): v for k, v in coordinator.ess_setpoints.items()},
+        "ess_owner": coordinator.ess_owner,
         "ess_release": coordinator.ess_release,
         "ess_hold_margin": coordinator.ess_hold_margin,
         "ess_writes": {

@@ -8,7 +8,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -305,3 +305,91 @@ async def test_failed_flag_writes_are_counted(
     await _call(hass, "switch", "turn_on", {"entity_id": switch})
     assert coordinator.ess_write_failures == 0
     assert fake_mk3.device.assistant_ram[0][132] == 0x02
+
+
+# ---------------------------------------------------------------------------
+# I4: the ownership lock
+
+
+async def test_owned_device_refuses_changes(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """While owned, entities and actions that change the device are refused."""
+    fake_mk3.device.enable_ess()
+    entry = _entry()
+    coordinator = await _setup(hass, entry)
+    coordinator.async_claim_ownership("ESS controller")
+    await hass.async_block_till_done()
+    state = hass.states.get(CONTROL)
+    assert state is not None
+    assert state.attributes["controlled_by"] == "ESS controller"
+    writes = list(fake_mk3.device.ram_writes)
+    received = len(fake_mk3.device.received)
+
+    refused = [
+        ("switch", "turn_on", {"entity_id": CONTROL}),
+        ("switch", "turn_off", {"entity_id": CONTROL}),
+        ("number", "set_value", {"entity_id": SETPOINT, "value": 100}),
+        ("switch", "turn_on", {"entity_id": f"switch.{PREFIX}_ess_disable_charge"}),
+        ("switch", "turn_off", {"entity_id": f"switch.{PREFIX}_ess_disable_feed_in"}),
+        (
+            "select",
+            "select_option",
+            {"entity_id": f"select.{PREFIX}_mode", "option": "off"},
+        ),
+        ("button", "press", {"entity_id": f"button.{PREFIX}_force_float"}),
+        (
+            "number",
+            "set_value",
+            {"entity_id": f"number.{PREFIX}_float_voltage", "value": 27.0},
+        ),
+    ]
+    for domain, service, data in refused:
+        assert hass.states.get(data["entity_id"]) is not None, data
+        with pytest.raises(ServiceValidationError) as err:
+            await _call(hass, domain, service, data)
+        assert err.value.translation_key == "device_owned", (domain, service)
+    for service, data in (
+        ("set_mode", {"mode": "off"}),
+        ("restart", {}),
+        ("equalise", {}),
+        ("set_feature", {"feature": "power_assist", "enabled": True}),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await _call(
+                hass,
+                DOMAIN,
+                service,
+                {
+                    "config_entry_id": entry.entry_id,
+                    "acknowledge_risk": True,
+                    **data,
+                },
+            )
+        assert err.value.translation_key == "device_owned", service
+    assert fake_mk3.device.ram_writes == writes
+    # Nothing but polling reached the device: no mode, no restart.
+    assert fake_mk3.device.resets == 0
+    assert len(fake_mk3.device.received) == received
+    assert coordinator.ess_setpoints.get(0, 0.0) == 0.0
+
+    # Not monitoring: reading and "Allow critical changes" still work.
+    await _call(
+        hass,
+        "switch",
+        "turn_on",
+        {"entity_id": f"switch.{PREFIX}_allow_critical_changes"},
+    )
+
+    # The owner itself uses the coordinator directly.
+    await coordinator.async_set_ess_control(True)
+    assert coordinator.ess_control is True
+
+    with pytest.raises(ValueError, match="already controlled"):
+        coordinator.async_claim_ownership("someone else")
+    coordinator.async_release_ownership("someone else")  # not the owner: ignored
+    assert coordinator.ess_owner == "ESS controller"
+    coordinator.async_release_ownership("ESS controller")
+    assert coordinator.ess_owner is None
+    await _call(hass, "switch", "turn_off", {"entity_id": CONTROL})
+    assert coordinator.ess_control is False
