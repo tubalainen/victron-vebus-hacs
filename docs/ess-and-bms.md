@@ -28,6 +28,13 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   same. Up to 1.1.15 this wrote 0 W, which in ESS mode 3 makes the battery carry the
   whole load with no minimum SoC. The switch always starts **off**: control is never
   resumed without someone turning it on; the setpoint numbers keep their values.
+- **Reconnects and restarts turn control off (1.1.16).** When the MK3 connection is
+  re-established (unplugged, link lost) or the Multi restarts (it sends boot frames;
+  its ESS setpoint and flags return to their defaults), external control is turned off
+  and the hold setpoint is written once. Turn it on again yourself. Each such reset
+  fires a `victron_vebus_reset` event with `config_entry_id`, `reason` (`reconnected`
+  or `device_restarted`) and `ess_control_stopped`, also when control was off, which
+  automations can use for a notification.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over

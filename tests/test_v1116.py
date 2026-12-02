@@ -5,7 +5,7 @@ See docs/ess-controller.md §5.7.
 
 from __future__ import annotations
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.victron_vebus.const import (
@@ -14,6 +14,9 @@ from custom_components.victron_vebus.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
     ESS_RELEASE_NONE,
+    EVENT_VEBUS_RESET,
+    RESET_DEVICE_RESTARTED,
+    RESET_RECONNECTED,
 )
 from custom_components.victron_vebus.coordinator import VeBusCoordinator
 from custom_components.victron_vebus.vebus import RamVar
@@ -128,3 +131,99 @@ async def test_three_phase_hold_uses_the_phase_output(
         watts = abs(ac.inverter_voltage * ac.inverter_current) + 50
         expected.append((address, 131, -round(watts)))
     assert released == expected
+
+
+# ---------------------------------------------------------------------------
+# I2: control stops after an MK3 reconnect or a device restart
+
+
+def _listen(hass: HomeAssistant) -> list[dict]:
+    events: list[dict] = []
+
+    @callback
+    def record(event: Event) -> None:
+        events.append(dict(event.data))
+
+    hass.bus.async_listen(EVENT_VEBUS_RESET, record)
+    return events
+
+
+async def test_device_restart_stops_ess_control(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """A boot frame turns control off, writes the hold setpoint and tells."""
+    fake_mk3.device.enable_ess()
+    entry = _entry()
+    coordinator = await _setup(hass, entry)
+    events = _listen(hass)
+    reasons: list[str] = []
+    remove = coordinator.async_add_reset_listener(reasons.append)
+    await _control(hass, True)
+    coordinator.client.stats.boot_frames += 1
+    await coordinator._async_periodic_writes()
+    await hass.async_block_till_done()
+    assert coordinator.ess_control is False
+    assert fake_mk3.device.ram_writes[-1] == (0, 131, -100)
+    assert reasons == [RESET_DEVICE_RESTARTED]
+    assert events == [
+        {
+            "config_entry_id": entry.entry_id,
+            "reason": RESET_DEVICE_RESTARTED,
+            "ess_control_stopped": True,
+        }
+    ]
+    state = hass.states.get(CONTROL)
+    assert state is not None
+    assert state.state == "off"
+
+    # Handled once; the next poll changes nothing.
+    count = len(fake_mk3.device.ram_writes)
+    await coordinator._async_periodic_writes()
+    assert len(fake_mk3.device.ram_writes) == count
+    remove()
+
+
+async def test_reconnect_stops_ess_control(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """A new MK3 connection turns control off; reported even when it was off."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    events = _listen(hass)
+    await _control(hass, True)
+    coordinator.client.stats.connects += 1
+    await coordinator._async_periodic_writes()
+    await hass.async_block_till_done()
+    assert coordinator.ess_control is False
+    assert [e["reason"] for e in events] == [RESET_RECONNECTED]
+
+    count = len(fake_mk3.device.ram_writes)
+    coordinator.client.stats.connects += 1
+    coordinator.client.stats.boot_frames += 1
+    await coordinator._async_periodic_writes()
+    await hass.async_block_till_done()
+    assert len(fake_mk3.device.ram_writes) == count
+    assert events[1:] == [
+        {
+            "config_entry_id": events[0]["config_entry_id"],
+            "reason": reason,
+            "ess_control_stopped": False,
+        }
+        for reason in (RESET_RECONNECTED, RESET_DEVICE_RESTARTED)
+    ]
+
+
+async def test_reconnect_through_the_client_loop(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Unplugging the MK3 and plugging it back in turns control off."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    await _control(hass, True)
+    connects = coordinator.client.stats.connects
+    await coordinator.client.connect()  # no-op while connected
+    assert coordinator.client.stats.connects == connects
+    await coordinator.client.close()
+    await coordinator.client.connect()
+    await coordinator._async_periodic_writes()
+    assert coordinator.ess_control is False

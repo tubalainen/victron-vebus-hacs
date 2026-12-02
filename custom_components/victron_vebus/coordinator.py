@@ -32,12 +32,15 @@ from .const import (
     ESS_REFRESH_INTERVAL,
     ESS_RELEASE_HOLD,
     ESS_RELEASE_NONE,
+    EVENT_VEBUS_RESET,
     LINK_ISSUE_BELOW,
     LINK_ISSUE_CLEAR,
     LINK_ISSUE_MIN_REQUESTS,
     LINK_QUALITY_WINDOW,
     RANGES_FIRST_RETRY,
     RANGES_RETRY_INTERVAL,
+    RESET_DEVICE_RESTARTED,
+    RESET_RECONNECTED,
     SIGNAL_RANGES,
     UNAVAILABLE_ISSUE_DELAY,
 )
@@ -91,6 +94,8 @@ RIPPLE_CONDITION = 3
 ALARMS: tuple[str, ...] = (*ALARM_LEDS, "ripple", "vebus_error")
 
 type AlarmListener = Callable[[str, AlarmState], None]
+# Called with RESET_RECONNECTED or RESET_DEVICE_RESTARTED.
+type ResetListener = Callable[[str], None]
 
 
 @dataclass
@@ -170,6 +175,10 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         # panel state when it reports one; otherwise what was requested.
         self.passthru = False
         self._boot_frames = client.stats.boot_frames
+        # Connections and boot frames already handled for ESS (I2).
+        self._ess_connects = client.stats.connects
+        self._ess_boot_frames = client.stats.boot_frames
+        self._reset_listeners: list[ResetListener] = []
         self._link_issue = False
         self.data = client.state
 
@@ -265,6 +274,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         charging and inverting when they stop arriving. Setting ranges that
         are still missing are read last, every few minutes.
         """
+        await self._async_check_resets()
         if self.battery_limits is not None and self.battery_limits_enabled:
             try:
                 reply = await self.client.send_battery_limits(self.battery_limits)
@@ -408,6 +418,60 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
                     )
                 continue
             await self.client.write_ess_setpoint(address, -round(watts))
+
+    @callback
+    def async_add_reset_listener(self, listener: ResetListener) -> Callable[[], None]:
+        """Call ``listener(reason)`` when the link or the device was reset."""
+        self._reset_listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._reset_listeners.remove(listener)
+
+        return remove
+
+    async def _async_check_resets(self) -> None:
+        """Turn ESS control off after an MK3 reconnect or a device restart.
+
+        A new connection may follow a restart of the Multi, unplugging the
+        MK3 or a lost link; a boot frame means the Multi restarted and its
+        ESS setpoint and flags are back to their defaults. Either way control
+        isn't resumed without someone asking (review finding K3): the release
+        setpoint is written once and listeners and the event bus are told.
+        """
+        stats = self.client.stats
+        reasons: list[str] = []
+        if stats.connects != self._ess_connects:
+            self._ess_connects = stats.connects
+            reasons.append(RESET_RECONNECTED)
+        if stats.boot_frames != self._ess_boot_frames:
+            self._ess_boot_frames = stats.boot_frames
+            reasons.append(RESET_DEVICE_RESTARTED)
+        if not reasons:
+            return
+        stopped = self.ess_control
+        if stopped:
+            _LOGGER.warning(
+                "ESS external control was turned off (%s)", ", ".join(reasons)
+            )
+            self.ess_control = False
+            self._ess_written.clear()
+            try:
+                await self._async_write_ess_release()
+            except VeBusError as err:
+                _LOGGER.warning("Writing the ESS release setpoint failed: %s", err)
+        for reason in reasons:
+            self.hass.bus.async_fire(
+                EVENT_VEBUS_RESET,
+                {
+                    "config_entry_id": self.config_entry.entry_id,
+                    "reason": reason,
+                    "ess_control_stopped": stopped,
+                },
+            )
+            for listener in list(self._reset_listeners):
+                listener(reason)
+        self.async_update_listeners()
 
     async def async_set_ess_control(self, enabled: bool) -> None:
         """Start or stop external control of the ESS setpoint.

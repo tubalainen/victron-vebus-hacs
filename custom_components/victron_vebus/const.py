@@ -44,6 +44,12 @@ ESS_RELEASE_HOLD: Final = "hold"
 ESS_RELEASE_NONE: Final = "none"
 ESS_HOLD_MARGIN: Final = 50
 
+# Fired on the event bus when the MK3 link was re-established or the device
+# restarted (boot frames). ESS external control is turned off then.
+EVENT_VEBUS_RESET: Final = "victron_vebus_reset"
+RESET_RECONNECTED: Final = "reconnected"
+RESET_DEVICE_RESTARTED: Final = "device_restarted"
+
 # Raise a repair issue when the device has been unreachable for this long.
 UNAVAILABLE_ISSUE_DELAY: Final = 300
 # Link quality: share of answered requests over this window (seconds). A
