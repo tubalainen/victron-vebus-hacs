@@ -43,6 +43,9 @@ ESS_SETPOINT_LIMIT: Final = 30000
 ESS_RELEASE_HOLD: Final = "hold"
 ESS_RELEASE_NONE: Final = "none"
 ESS_HOLD_MARGIN: Final = 50
+# The automatic ESS refresh can be paused for the controller's self-test, at
+# most this long (seconds); it then resumes by itself.
+ESS_MAX_REFRESH_PAUSE: Final = 900
 
 # Fired on the event bus when the MK3 link was re-established or the device
 # restarted (boot frames). ESS external control is turned off then.

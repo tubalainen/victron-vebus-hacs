@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     ESS_HOLD_MARGIN,
+    ESS_MAX_REFRESH_PAUSE,
     ESS_REFRESH_INTERVAL,
     ESS_RELEASE_HOLD,
     ESS_RELEASE_NONE,
@@ -154,6 +155,9 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         self.ess_write_failures_total = 0
         self.ess_last_write_error: str | None = None
         self.ess_last_write_ok: datetime | None = None
+        # When the automatic ESS refresh was paused (self-test only, I5).
+        self.ess_refresh_paused_since: datetime | None = None
+        self._ess_paused_at: float | None = None
         # Ownership lock (I4): while set, e.g. by the ESS controller, the
         # entities and actions that change the device are refused.
         self.ess_owner: str | None = None
@@ -299,7 +303,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
                     )
                     self._battery_limits_timeout_logged = True
             self._async_check_battery_limits_age()
-        if self.ess_control:
+        if self.ess_control and not self._ess_refresh_paused():
             try:
                 await self._async_write_ess_setpoints()
             except VeBusConnectionError:
@@ -462,6 +466,45 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
             await self._async_write_ess_setpoint(address, -round(watts))
 
     @callback
+    def async_pause_ess_refresh(self) -> None:
+        """Stop refreshing the ESS setpoint, for the controller's self-test.
+
+        The self-test measures how long the assistant keeps a setpoint that
+        is no longer refreshed and what it falls back to. Explicit writes
+        still go through. The refresh resumes by itself after
+        ESS_MAX_REFRESH_PAUSE seconds, when control stops or after a reset.
+        """
+        _LOGGER.warning("The automatic ESS setpoint refresh is paused")
+        self.ess_refresh_paused_since = dt_util.utcnow()
+        self._ess_paused_at = time.monotonic()
+
+    async def async_resume_ess_refresh(self) -> None:
+        """Resume refreshing the ESS setpoint and write it right away."""
+        if self._ess_paused_at is None:
+            return
+        self._clear_ess_pause()
+        _LOGGER.info("The automatic ESS setpoint refresh resumed")
+        if self.ess_control:
+            await self._async_write_ess_setpoints(force=True)
+
+    def _clear_ess_pause(self) -> None:
+        self.ess_refresh_paused_since = None
+        self._ess_paused_at = None
+
+    def _ess_refresh_paused(self) -> bool:
+        """Return True while paused; ends a pause that lasted too long."""
+        if self._ess_paused_at is None:
+            return False
+        if time.monotonic() - self._ess_paused_at < ESS_MAX_REFRESH_PAUSE:
+            return True
+        _LOGGER.warning(
+            "The ESS setpoint refresh was paused for %s minutes; it resumes",
+            ESS_MAX_REFRESH_PAUSE // 60,
+        )
+        self._clear_ess_pause()
+        return False
+
+    @callback
     def async_add_reset_listener(self, listener: ResetListener) -> Callable[[], None]:
         """Call ``listener(reason)`` when the link or the device was reset."""
         self._reset_listeners.append(listener)
@@ -492,6 +535,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         if not reasons:
             return
         stopped = self.ess_control
+        self._clear_ess_pause()
         if stopped:
             _LOGGER.warning(
                 "ESS external control was turned off (%s)", ", ".join(reasons)
@@ -527,6 +571,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
             )
         self.ess_control = enabled
         self._ess_written.clear()
+        self._clear_ess_pause()
         if enabled:
             await self._async_write_ess_setpoints(force=True)
         else:
@@ -702,6 +747,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
             return
         self.ess_control = False
         self._ess_written.clear()
+        self._clear_ess_pause()
         self.async_update_listeners()
         try:
             await self._async_write_ess_release()

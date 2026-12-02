@@ -393,3 +393,52 @@ async def test_owned_device_refuses_changes(
     assert coordinator.ess_owner is None
     await _call(hass, "switch", "turn_off", {"entity_id": CONTROL})
     assert coordinator.ess_control is False
+
+
+# ---------------------------------------------------------------------------
+# I5: pausing the automatic refresh (self-test only)
+
+
+async def test_refresh_pause_and_resume(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
+    """While paused, nothing is refreshed; resuming writes right away."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    await _control(hass, True)
+    coordinator.async_pause_ess_refresh()
+    assert coordinator.ess_refresh_paused_since is not None
+    count = len(fake_mk3.device.ram_writes)
+    with patch("custom_components.victron_vebus.coordinator.ESS_REFRESH_INTERVAL", 0):
+        await coordinator._async_periodic_writes()
+    assert len(fake_mk3.device.ram_writes) == count
+
+    await coordinator.async_resume_ess_refresh()
+    assert coordinator.ess_refresh_paused_since is None
+    assert fake_mk3.device.ram_writes[count:] == [(0, 131, -500)]
+    await coordinator.async_resume_ess_refresh()  # not paused: nothing
+    assert len(fake_mk3.device.ram_writes) == count + 1
+
+
+async def test_refresh_pause_ends_by_itself(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """A forgotten pause ends after the maximum; stopping control ends it."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    await _control(hass, True)
+    coordinator.async_pause_ess_refresh()
+    count = len(fake_mk3.device.ram_writes)
+    with (
+        patch("custom_components.victron_vebus.coordinator.ESS_REFRESH_INTERVAL", 0),
+        patch("custom_components.victron_vebus.coordinator.ESS_MAX_REFRESH_PAUSE", 0),
+    ):
+        await coordinator._async_periodic_writes()
+    assert len(fake_mk3.device.ram_writes) == count + 1
+    assert coordinator.ess_refresh_paused_since is None
+
+    coordinator.async_pause_ess_refresh()
+    await _control(hass, False)
+    assert coordinator.ess_refresh_paused_since is None
+    coordinator.async_pause_ess_refresh()
+    coordinator.client.stats.boot_frames += 1
+    await coordinator._async_periodic_writes()
+    assert coordinator.ess_refresh_paused_since is None
