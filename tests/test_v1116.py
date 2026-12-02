@@ -1,0 +1,130 @@
+"""Tests for 1.1.16: ESS changes needed before the ESS controller (I1-I7).
+
+See docs/ess-controller.md §5.7.
+"""
+
+from __future__ import annotations
+
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.victron_vebus.const import (
+    CONF_ENABLE_CONTROLS,
+    CONF_ENABLE_ESS_CONTROL,
+    CONF_SCAN_INTERVAL,
+    DOMAIN,
+    ESS_RELEASE_NONE,
+)
+from custom_components.victron_vebus.coordinator import VeBusCoordinator
+from custom_components.victron_vebus.vebus import RamVar
+
+from .vebus.simulator import FakeMK3
+
+PREFIX = "victron_ve_bus"
+CONTROL = f"switch.{PREFIX}_ess_external_control"
+SETPOINT = f"number.{PREFIX}_ess_grid_setpoint"
+
+
+def _entry(**options: object) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="HQ123",
+        title="Victron VE.Bus",
+        data={"device": "/dev/fake"},
+        options={
+            CONF_ENABLE_CONTROLS: True,
+            CONF_ENABLE_ESS_CONTROL: True,
+            CONF_SCAN_INTERVAL: 30,
+            **options,
+        },
+    )
+
+
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> VeBusCoordinator:
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator: VeBusCoordinator = entry.runtime_data.coordinator
+    return coordinator
+
+
+async def _call(hass: HomeAssistant, domain: str, service: str, data: dict) -> None:
+    await hass.services.async_call(domain, service, data, blocking=True)
+
+
+async def _control(hass: HomeAssistant, on: bool, setpoint: float = 500) -> None:
+    if on:
+        await _call(
+            hass, "number", "set_value", {"entity_id": SETPOINT, "value": setpoint}
+        )
+    await _call(hass, "switch", "turn_on" if on else "turn_off", {"entity_id": CONTROL})
+
+
+# ---------------------------------------------------------------------------
+# I1: the release setpoint is never 0 W
+
+
+async def test_hold_setpoint_follows_the_ac_output(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """The hold setpoint is the AC output power plus the margin."""
+    fake_mk3.device.enable_ess()
+    fake_mk3.device.ram[16] = 420
+    coordinator = await _setup(hass, _entry())
+    assert coordinator.ess_hold_setpoint(0) == 470
+    coordinator.ess_hold_margin = 30
+    assert coordinator.ess_hold_setpoint(0) == 450
+    # A negative AC output power (measurement noise) counts as 0.
+    coordinator.client.state.ram[RamVar.OUTPUT_POWER] = -20
+    assert coordinator.ess_hold_setpoint(0) == 30
+    coordinator.client.state.ram[RamVar.OUTPUT_POWER] = None
+    assert coordinator.ess_hold_setpoint(0) is None
+
+
+async def test_release_none_writes_nothing(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """With the release value "none" the setpoint is only left to expire."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    coordinator.ess_release = ESS_RELEASE_NONE
+    await _control(hass, True)
+    writes = list(fake_mk3.device.ram_writes)
+    await _control(hass, False)
+    assert fake_mk3.device.ram_writes == writes
+    assert coordinator.ess_control is False
+
+
+async def test_unknown_ac_output_writes_nothing(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Without the AC output power nothing is written, never 0 W."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    await _control(hass, True)
+    writes = list(fake_mk3.device.ram_writes)
+    coordinator.client.state.ram[RamVar.OUTPUT_POWER] = None
+    await _control(hass, False)
+    assert fake_mk3.device.ram_writes == writes
+
+
+async def test_three_phase_hold_uses_the_phase_output(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Each phase master gets the apparent power of its own phase."""
+    device = fake_mk3.device
+    device.phases = (1, 2, 3)
+    device.units = {1: {16: 0}, 2: {16: 0}}
+    device.enable_ess((0, 1, 2))
+    coordinator = await _setup(hass, _entry())
+    await _call(hass, "switch", "turn_on", {"entity_id": CONTROL})
+    count = len(device.ram_writes)
+    await _call(hass, "switch", "turn_off", {"entity_id": CONTROL})
+    released = device.ram_writes[count:]
+    expected = []
+    for address in (0, 1, 2):
+        ac = coordinator.client.state.ac[address + 1]
+        assert ac.inverter_current is not None
+        watts = abs(ac.inverter_voltage * ac.inverter_current) + 50
+        expected.append((address, 131, -round(watts)))
+    assert released == expected

@@ -18,8 +18,13 @@ python tools/vebus_cli.py set-setting /dev/serial/by-id/... 3 27.0 --yes   # flo
 python tools/vebus_cli.py set-flag    /dev/serial/by-id/... weak-ac on --yes
 python tools/vebus_cli.py force       /dev/serial/by-id/... absorption --yes
 
-# v0.4: hold an ESS grid setpoint for 60 s (positive = import), then back to 0 W
+# Hold an ESS grid setpoint for 60 s (positive = import). Prints the assistant's
+# setpoint and the AC input, AC output and battery power every 5 s. Nothing is
+# written at the end unless --release is given (0 W makes the battery carry the
+# whole load). --watch keeps reading without writing, to see what the assistant
+# falls back to when the setpoint is no longer refreshed (hardware test H1).
 python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 300 --seconds 60 --yes
+python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 30 --seconds 30 --watch 300 --yes
 ```
 
 Please include the `info` output when reporting issues for devices other than the

@@ -349,9 +349,10 @@ class VeBusEssControlSwitch(VeBusEntity, SwitchEntity):
     """Lets Home Assistant control the ESS grid setpoint (experimental).
 
     While on, the setpoint numbers are written to the ESS assistant and
-    refreshed regularly. Turning it off writes 0 W, which returns the
-    assistant to its standard behaviour, and so does stopping Home Assistant.
-    It always starts off: control is never resumed without a person asking.
+    refreshed regularly. Turning it off writes the release setpoint once (the
+    hold setpoint: the grid carries the loads; never 0 W), and so does
+    stopping Home Assistant. It always starts off: control is never resumed
+    without a person asking.
     """
 
     @property

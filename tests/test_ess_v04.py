@@ -92,11 +92,14 @@ async def test_ess_external_control(hass: HomeAssistant, fake_mk3: FakeMK3) -> N
         await coordinator._async_periodic_writes()
     assert len(fake_mk3.device.ram_writes) == count + 1
 
-    # Turning control off returns the assistant to 0 W.
+    # Turning control off writes the hold setpoint once, never 0 W (K1):
+    # AC out 50 W + 50 W margin, as import (MK3 sign negative).
     await _call(hass, "switch", "turn_off", {"entity_id": control})
-    assert fake_mk3.device.ram_writes[-1] == (0, 131, 0)
-    await coordinator._async_periodic_writes()
-    assert fake_mk3.device.ram_writes[-1] == (0, 131, 0)
+    assert fake_mk3.device.ram_writes[-1] == (0, 131, -100)
+    count = len(fake_mk3.device.ram_writes)
+    with patch("custom_components.victron_vebus.coordinator.ESS_REFRESH_INTERVAL", 0):
+        await coordinator._async_periodic_writes()
+    assert len(fake_mk3.device.ram_writes) == count
 
 
 async def test_ess_flags(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
@@ -139,7 +142,7 @@ async def test_ess_per_phase(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
 
 
 async def test_unload_releases_ess(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
-    """Unloading while in control writes 0 W."""
+    """Unloading while in control writes the hold setpoint, not 0 W."""
     fake_mk3.device.enable_ess()
     entry = _entry()
     await _setup(hass, entry)
@@ -147,7 +150,7 @@ async def test_unload_releases_ess(hass: HomeAssistant, fake_mk3: FakeMK3) -> No
         hass,
         "number",
         "set_value",
-        {"entity_id": f"number.{PREFIX}_ess_grid_setpoint", "value": 100},
+        {"entity_id": f"number.{PREFIX}_ess_grid_setpoint", "value": 400},
     )
     await _call(
         hass,
@@ -156,7 +159,8 @@ async def test_unload_releases_ess(hass: HomeAssistant, fake_mk3: FakeMK3) -> No
         {"entity_id": f"switch.{PREFIX}_ess_external_control"},
     )
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert fake_mk3.device.ram_writes[-1] == (0, 131, 0)
+    assert fake_mk3.device.ram_writes[-1] == (0, 131, -100)
+    assert (0, 131, 0) not in fake_mk3.device.ram_writes
 
 
 async def test_battery_limits_disabled_by_default(

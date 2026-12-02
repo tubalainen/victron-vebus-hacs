@@ -33,6 +33,16 @@ DEFAULT_ADDRESS: Final = 0
 # external control is on; the assistant falls back without updates.
 ESS_REFRESH_INTERVAL: Final = 10
 ESS_SETPOINT_LIMIT: Final = 30000
+# What is written when external control stops (turned off, unload, Home
+# Assistant stopping). Never 0 W: in ESS mode 3 that makes the battery carry
+# the whole load, with no minimum SoC. "hold" writes the hold setpoint (the
+# grid carries the AC output loads, plus a margin for the Multi's own
+# consumption); "none" writes nothing and lets the setpoint expire into the
+# assistant's own fallback. To be decided by hardware test H1
+# (docs/ess-controller.md §9.4).
+ESS_RELEASE_HOLD: Final = "hold"
+ESS_RELEASE_NONE: Final = "none"
+ESS_HOLD_MARGIN: Final = 50
 
 # Raise a repair issue when the device has been unreachable for this long.
 UNAVAILABLE_ISSUE_DELAY: Final = 300

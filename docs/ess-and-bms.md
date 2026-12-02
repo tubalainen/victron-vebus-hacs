@@ -21,10 +21,13 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   phase master (L1–L3).
 - **ESS external control:** the setpoint is only sent while this switch is on. While
   it is on, the setpoint is re-sent at least every 10 seconds, because the assistant
-  falls back when it receives no updates. Turning it off writes 0 W, which returns the
-  assistant to its normal behaviour. Unloading the integration and stopping Home
-  Assistant do the same. The switch always starts **off**: control is never resumed
-  without someone turning it on; the setpoint numbers keep their values.
+  falls back when it receives no updates. Turning it off writes the **hold setpoint**
+  once (the AC output power plus 50 W, so the grid carries the loads and the battery
+  isn't discharged) and then stops refreshing it, so the assistant falls back to its own
+  control when it expires. Unloading the integration and stopping Home Assistant do the
+  same. Up to 1.1.15 this wrote 0 W, which in ESS mode 3 makes the battery carry the
+  whole load with no minimum SoC. The switch always starts **off**: control is never
+  resumed without someone turning it on; the setpoint numbers keep their values.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over

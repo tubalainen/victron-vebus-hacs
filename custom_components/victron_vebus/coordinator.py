@@ -28,7 +28,10 @@ from .const import (
     CRITICAL_UNLOCK_DURATION,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ESS_HOLD_MARGIN,
     ESS_REFRESH_INTERVAL,
+    ESS_RELEASE_HOLD,
+    ESS_RELEASE_NONE,
     LINK_ISSUE_BELOW,
     LINK_ISSUE_CLEAR,
     LINK_ISSUE_MIN_REQUESTS,
@@ -44,6 +47,7 @@ from .vebus import (
     DeviceIdentity,
     InterfaceFlag,
     Led,
+    RamVar,
     Setting,
     SettingFlag,
     VeBusClient,
@@ -135,6 +139,10 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         self.ess_control = False
         self.ess_setpoints: dict[int, float] = {}
         self._ess_written: dict[int, tuple[int, float]] = {}
+        # What is written when control stops (never 0 W), and the margin of
+        # the hold setpoint above the AC output power.
+        self.ess_release = ESS_RELEASE_HOLD
+        self.ess_hold_margin: float = ESS_HOLD_MARGIN
         # Battery Operational Limits, sent on every poll once set.
         self.battery_limits: BatteryLimits | None = None
         self._battery_limits_timeout_logged = False
@@ -344,11 +352,68 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
             await self.client.write_ess_setpoint(address, value)
             self._ess_written[address] = (value, now)
 
+    def _ess_ac_output_power(self, address: int) -> float | None:
+        """Return the AC output power of the phase of a phase master, if known.
+
+        A single-phase system (also with units in parallel) uses the AC
+        output power of all units. A three-phase system has no AC output
+        power per phase, so the apparent power of the phase's inverter
+        output is used: never less than the real power, so the hold setpoint
+        errs towards the grid.
+        """
+        state = self.client.state
+        if len(state.phases) == 1:
+            return state.total_ram_value(RamVar.OUTPUT_POWER)
+        ac = state.ac.get(address + 1)
+        if ac is None or ac.inverter_current is None:
+            return None
+        return abs(ac.inverter_voltage * ac.inverter_current)
+
+    def ess_hold_setpoint(self, address: int) -> float | None:
+        """Return the setpoint at which the grid carries the AC output loads.
+
+        Home Assistant sign (positive = import): the AC output power of the
+        phase plus ``ess_hold_margin`` for the Multi's own consumption. The
+        battery is then not discharged. None if the power isn't known.
+        """
+        load = self._ess_ac_output_power(address)
+        if load is None:
+            return None
+        return max(load, 0.0) + self.ess_hold_margin
+
+    def ess_release_setpoint(self, address: int) -> float | None:
+        """Return what to write when external control stops, None for nothing.
+
+        Never 0 W: in ESS mode 3 that makes the battery carry the whole load
+        with no minimum SoC (docs/ess-controller.md §7.3, K1).
+        """
+        if self.ess_release == ESS_RELEASE_NONE:
+            return None
+        return self.ess_hold_setpoint(address)
+
+    async def _async_write_ess_release(self) -> None:
+        """Write the release setpoint once to every phase master.
+
+        It isn't refreshed afterwards: the assistant falls back to its own
+        control when it expires.
+        """
+        for address in self.client.ess_records:
+            watts = self.ess_release_setpoint(address)
+            if watts is None:
+                if self.ess_release != ESS_RELEASE_NONE:
+                    _LOGGER.warning(
+                        "The AC output power of address %s isn't known: the ESS"
+                        " setpoint was left to expire",
+                        address,
+                    )
+                continue
+            await self.client.write_ess_setpoint(address, -round(watts))
+
     async def async_set_ess_control(self, enabled: bool) -> None:
         """Start or stop external control of the ESS setpoint.
 
-        Stopping writes a setpoint of 0 W, which returns the assistant to its
-        standard behaviour.
+        Stopping writes the release setpoint once (the hold setpoint: the
+        grid carries the loads), never 0 W, and stops refreshing it.
         """
         if enabled and not self.ess_control_enabled:
             raise ServiceValidationError(
@@ -359,8 +424,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         if enabled:
             await self._async_write_ess_setpoints(force=True)
         else:
-            for address in self.client.ess_records:
-                await self.client.write_ess_setpoint(address, 0)
+            await self._async_write_ess_release()
 
     async def async_set_ess_setpoint(self, address: int, watts: float) -> None:
         """Store an ESS setpoint (positive = import) and write it if in control."""
@@ -497,11 +561,13 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
             self._cancel_relock = None
         if not self.ess_control or not self.client.connected:
             return
+        self.ess_control = False
+        self._ess_written.clear()
+        self.async_update_listeners()
         try:
-            for address in self.client.ess_records:
-                await self.client.write_ess_setpoint(address, 0)
+            await self._async_write_ess_release()
         except VeBusError as err:
-            _LOGGER.debug("Could not reset the ESS setpoint: %s", err)
+            _LOGGER.debug("Could not write the ESS release setpoint: %s", err)
 
     def _interface_flags(self) -> InterfaceFlag:
         """Return the MK3 flags to send on every poll.
