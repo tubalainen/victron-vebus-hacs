@@ -111,6 +111,28 @@ class VeBusRuntimeData:
 type VeBusConfigEntry = ConfigEntry[VeBusRuntimeData]
 
 
+@dataclass(frozen=True, slots=True)
+class EssInputs:
+    """What the ESS controller reads from the Multi, from the last poll (I7).
+
+    Powers in W and summed over all units. Signs: AC input positive =
+    taken from the grid; battery positive = charging. None if unknown.
+    These come over the same link the setpoint is written through.
+    """
+
+    # Seconds since the values were read.
+    age: float
+    ac_input_power: float | None
+    ac_output_power: float | None
+    battery_power: float | None
+    battery_voltage: float | None
+    battery_current: float | None
+    # The AC input relay is closed (False during a grid outage: island).
+    ac_input_connected: bool | None
+    # Share of answered requests over the last 5 minutes (%).
+    link_quality: float | None
+
+
 class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
     """Receives state from the client's polling loop.
 
@@ -518,6 +540,22 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         )
         self._clear_ess_pause()
         return False
+
+    def ess_inputs(self) -> EssInputs:
+        """Return the values the ESS controller needs from the last poll."""
+        state = self.client.state
+        ac_input = state.total_ram_value(RamVar.INVERTER_POWER_2)
+        dc = state.dc
+        return EssInputs(
+            age=max(0.0, time.monotonic() - state.timestamp),
+            ac_input_power=None if ac_input is None else -ac_input,
+            ac_output_power=state.total_ram_value(RamVar.OUTPUT_POWER),
+            battery_power=state.total_ram_value(RamVar.INVERTER_POWER_1),
+            battery_voltage=dc.voltage if dc else None,
+            battery_current=dc.battery_current if dc else None,
+            ac_input_connected=state.ac_input_connected,
+            link_quality=self.link.success_rate,
+        )
 
     @callback
     def async_add_reset_listener(self, listener: ResetListener) -> Callable[[], None]:

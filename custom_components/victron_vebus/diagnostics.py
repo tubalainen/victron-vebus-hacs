@@ -42,6 +42,7 @@ async def async_get_config_entry_diagnostics(
         "ess_control": coordinator.ess_control,
         "ess_setpoints": {str(k): v for k, v in coordinator.ess_setpoints.items()},
         "ess_owner": coordinator.ess_owner,
+        "ess_inputs": asdict(coordinator.ess_inputs()),
         "ess_release": coordinator.ess_release,
         "ess_refresh_paused_since": (
             coordinator.ess_refresh_paused_since.isoformat()

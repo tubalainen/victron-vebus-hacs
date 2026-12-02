@@ -364,6 +364,17 @@ class VeBusState:
         """Return a decoded RAM variable."""
         return self.ram.get(var)
 
+    @property
+    def ac_input_connected(self) -> bool | None:
+        """Return True while the AC input relay is closed, None if unknown.
+
+        The mains LED is lit while the relay is closed and blinks while AC
+        is present but the device has not connected to it (yet).
+        """
+        if self.leds is None or not self.leds.known:
+            return None
+        return self.leds.state(Led.MAINS) is LedState.ON
+
     def total_ram_value(self, var: int) -> float | None:
         """Return a RAM variable summed over all units.
 

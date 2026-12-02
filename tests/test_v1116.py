@@ -514,3 +514,44 @@ async def test_reset_unblocks_long_frames(
     await _control(hass, True)
     await coordinator.async_release()
     assert coordinator.client.long_frames_blocked is False
+
+
+# ---------------------------------------------------------------------------
+# I7: what the ESS controller reads from the Multi
+
+
+async def test_ess_inputs(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
+    """AC and battery power, battery values and the AC input relay."""
+    fake_mk3.device.enable_ess()
+    entry = _entry()
+    coordinator = await _setup(hass, entry)
+    inputs = coordinator.ess_inputs()
+    state = coordinator.client.state
+    assert state.dc is not None
+    # The same values and signs as the sensors.
+    for key, entity in (
+        ("ac_input_power", "ac_input_power"),
+        ("ac_output_power", "ac_output_power"),
+        ("battery_power", "battery_power"),
+        ("battery_voltage", "battery_voltage"),
+    ):
+        sensor = hass.states.get(f"sensor.{PREFIX}_{entity}")
+        assert sensor is not None
+        assert getattr(inputs, key) == pytest.approx(float(sensor.state)), key
+    assert inputs.battery_power == 300  # RAM 14: positive = charging
+    assert inputs.battery_current == state.dc.battery_current
+    assert inputs.ac_input_connected is True
+    connected = hass.states.get(f"binary_sensor.{PREFIX}_ac_input_connected")
+    assert connected is not None
+    assert connected.state == "on"
+    assert 0 <= inputs.age < 60
+
+    # Unknown values stay unknown; the mains LED off means island.
+    state.ram[RamVar.INVERTER_POWER_1] = None
+    fake_mk3.device.leds_on = 0x08
+    state.leds = await coordinator.client.read_led()
+    inputs = coordinator.ess_inputs()
+    assert inputs.battery_power is None
+    assert inputs.ac_input_connected is False
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["ess_inputs"]["ac_input_connected"] is False
