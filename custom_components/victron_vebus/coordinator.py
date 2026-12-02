@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
@@ -148,6 +148,12 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
         # the hold setpoint above the AC output power.
         self.ess_release = ESS_RELEASE_HOLD
         self.ess_hold_margin: float = ESS_HOLD_MARGIN
+        # ESS writes (setpoint and flags): failures in a row and in total,
+        # the last error and when a write last succeeded (I3).
+        self.ess_write_failures = 0
+        self.ess_write_failures_total = 0
+        self.ess_last_write_error: str | None = None
+        self.ess_last_write_ok: datetime | None = None
         # Battery Operational Limits, sent on every poll once set.
         self.battery_limits: BatteryLimits | None = None
         self._battery_limits_timeout_logged = False
@@ -359,8 +365,41 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
                 and now - last[1] < ESS_REFRESH_INTERVAL
             ):
                 continue
-            await self.client.write_ess_setpoint(address, value)
+            await self._async_write_ess_setpoint(address, value)
             self._ess_written[address] = (value, now)
+
+    async def _async_ess_write[T](self, call: Awaitable[T]) -> T:
+        """Run an ESS write and count it as failed or successful."""
+        try:
+            result = await call
+        except VeBusError as err:
+            self.ess_write_failures += 1
+            self.ess_write_failures_total += 1
+            self.ess_last_write_error = str(err)
+            raise
+        self.ess_write_failures = 0
+        self.ess_last_write_ok = dt_util.utcnow()
+        return result
+
+    async def _async_write_ess_setpoint(self, address: int, value: int) -> None:
+        """Write a setpoint in the MK3 sign (negative = import), counted."""
+        await self._async_ess_write(self.client.write_ess_setpoint(address, value))
+
+    async def async_write_ess_flags(
+        self,
+        *,
+        disable_charge: bool | None = None,
+        disable_feed_in: bool | None = None,
+    ) -> None:
+        """Change the ESS flags on every phase master, counted."""
+        for address in self.client.ess_records:
+            await self._async_ess_write(
+                self.client.write_ess_flags(
+                    address,
+                    disable_charge=disable_charge,
+                    disable_feed_in=disable_feed_in,
+                )
+            )
 
     def _ess_ac_output_power(self, address: int) -> float | None:
         """Return the AC output power of the phase of a phase master, if known.
@@ -417,7 +456,7 @@ class VeBusCoordinator(DataUpdateCoordinator[VeBusState]):
                         address,
                     )
                 continue
-            await self.client.write_ess_setpoint(address, -round(watts))
+            await self._async_write_ess_setpoint(address, -round(watts))
 
     @callback
     def async_add_reset_listener(self, listener: ResetListener) -> Callable[[], None]:

@@ -598,7 +598,18 @@
         "name": "Solar & wind priority"
       },
       "ess_external_control": {
-        "name": "ESS external control"
+        "name": "ESS external control",
+        "state_attributes": {
+          "write_failures": {
+            "name": "Failed writes in a row"
+          },
+          "write_failures_total": {
+            "name": "Failed writes"
+          },
+          "last_successful_write": {
+            "name": "Last successful write"
+          }
+        }
       },
       "ess_disable_charge": {
         "name": "ESS disable charge"

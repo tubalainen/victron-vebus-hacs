@@ -5,7 +5,11 @@ See docs/ess-controller.md §5.7.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.victron_vebus.const import (
@@ -19,7 +23,10 @@ from custom_components.victron_vebus.const import (
     RESET_RECONNECTED,
 )
 from custom_components.victron_vebus.coordinator import VeBusCoordinator
-from custom_components.victron_vebus.vebus import RamVar
+from custom_components.victron_vebus.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+from custom_components.victron_vebus.vebus import RamVar, VeBusTimeoutError
 
 from .vebus.simulator import FakeMK3
 
@@ -227,3 +234,74 @@ async def test_reconnect_through_the_client_loop(
     await coordinator.client.connect()
     await coordinator._async_periodic_writes()
     assert coordinator.ess_control is False
+
+
+# ---------------------------------------------------------------------------
+# I3: failed ESS writes are counted
+
+
+async def test_failed_ess_writes_are_counted(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Failures in a row, in total, and the last successful write."""
+    fake_mk3.device.enable_ess()
+    entry = _entry()
+    coordinator = await _setup(hass, entry)
+    assert coordinator.ess_last_write_ok is None
+    await _control(hass, True)
+    first_ok = coordinator.ess_last_write_ok
+    assert first_ok is not None
+    state = hass.states.get(CONTROL)
+    assert state is not None
+    assert state.attributes["write_failures"] == 0
+    assert state.attributes["last_successful_write"] == first_ok.isoformat()
+
+    with (
+        patch.object(
+            coordinator.client,
+            "write_ess_setpoint",
+            side_effect=VeBusTimeoutError("no reply"),
+        ),
+        patch("custom_components.victron_vebus.coordinator.ESS_REFRESH_INTERVAL", 0),
+    ):
+        await coordinator._async_periodic_writes()
+        await coordinator._async_periodic_writes()
+        with pytest.raises(HomeAssistantError):
+            await _call(
+                hass, "number", "set_value", {"entity_id": SETPOINT, "value": 200}
+            )
+    assert coordinator.ess_write_failures == 3
+    assert coordinator.ess_write_failures_total == 3
+    assert coordinator.ess_last_write_error == "no reply"
+    assert coordinator.ess_last_write_ok == first_ok
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["ess_writes"]["failures_in_a_row"] == 3
+    assert diagnostics["ess_release"] == "hold"
+
+    # A successful write resets the count in a row, not the total.
+    with patch("custom_components.victron_vebus.coordinator.ESS_REFRESH_INTERVAL", 0):
+        await coordinator._async_periodic_writes()
+    assert coordinator.ess_write_failures == 0
+    assert coordinator.ess_write_failures_total == 3
+
+
+async def test_failed_flag_writes_are_counted(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """The ESS flag switches count their writes too."""
+    fake_mk3.device.enable_ess()
+    coordinator = await _setup(hass, _entry())
+    switch = f"switch.{PREFIX}_ess_disable_feed_in"
+    with (
+        patch.object(
+            coordinator.client,
+            "write_ess_flags",
+            side_effect=VeBusTimeoutError("no reply"),
+        ),
+        pytest.raises(HomeAssistantError),
+    ):
+        await _call(hass, "switch", "turn_on", {"entity_id": switch})
+    assert coordinator.ess_write_failures == 1
+    await _call(hass, "switch", "turn_on", {"entity_id": switch})
+    assert coordinator.ess_write_failures == 0
+    assert fake_mk3.device.assistant_ram[0][132] == 0x02

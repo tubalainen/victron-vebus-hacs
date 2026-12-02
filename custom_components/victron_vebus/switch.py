@@ -360,6 +360,17 @@ class VeBusEssControlSwitch(VeBusEntity, SwitchEntity):
         """Return whether Home Assistant controls the ESS setpoint."""
         return self.coordinator.ess_control
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Report the failed ESS writes and the last successful one."""
+        coordinator = self.coordinator
+        last_ok = coordinator.ess_last_write_ok
+        return {
+            "write_failures": coordinator.ess_write_failures,
+            "write_failures_total": coordinator.ess_write_failures_total,
+            "last_successful_write": last_ok.isoformat() if last_ok else None,
+        }
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start controlling the ESS setpoint."""
         await self.async_device_call(self.coordinator.async_set_ess_control(True))
@@ -392,8 +403,6 @@ class VeBusEssFlagSwitch(VeBusEntity, SwitchEntity):
         await self._async_set(False)
 
     async def _async_set(self, on: bool) -> None:
-        client = self.coordinator.client
-        for address in client.ess_records:
-            await self.async_device_call(
-                client.write_ess_flags(address, **{self.entity_description.flag: on})
-            )
+        await self.async_device_call(
+            self.coordinator.async_write_ess_flags(**{self.entity_description.flag: on})
+        )

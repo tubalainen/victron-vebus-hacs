@@ -35,6 +35,10 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   fires a `victron_vebus_reset` event with `config_entry_id`, `reason` (`reconnected`
   or `device_restarted`) and `ess_control_stopped`, also when control was off, which
   automations can use for a notification.
+- **Failed writes (1.1.16).** The *ESS external control* switch shows the failed ESS
+  writes in a row and in total, and the time of the last successful write, as
+  attributes. A successful write resets the count in a row. The diagnostics also show
+  the last error.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over
