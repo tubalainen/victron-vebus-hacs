@@ -101,14 +101,14 @@ async def test_ess_control_is_not_resumed(
 async def test_ess_released_when_home_assistant_stops(
     hass: HomeAssistant, fake_mk3: FakeMK3
 ) -> None:
-    """Stopping Home Assistant hands the setpoint back (0 W)."""
+    """Stopping Home Assistant writes the hold setpoint once, not 0 W."""
     fake_mk3.device.enable_ess()
-    await _setup(hass, _entry(**{CONF_ENABLE_ESS_CONTROL: True}))
+    coordinator = await _setup(hass, _entry(**{CONF_ENABLE_ESS_CONTROL: True}))
     await _call(
         hass,
         "number",
         "set_value",
-        {"entity_id": f"number.{PREFIX}_ess_grid_setpoint", "value": 100},
+        {"entity_id": f"number.{PREFIX}_ess_grid_setpoint", "value": 500},
     )
     await _call(
         hass,
@@ -116,10 +116,11 @@ async def test_ess_released_when_home_assistant_stops(
         "turn_on",
         {"entity_id": f"switch.{PREFIX}_ess_external_control"},
     )
-    assert fake_mk3.device.ram_writes[-1] == (0, 131, -100)
+    assert fake_mk3.device.ram_writes[-1] == (0, 131, -500)
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
-    assert fake_mk3.device.ram_writes[-1] == (0, 131, 0)
+    assert fake_mk3.device.ram_writes[-1] == (0, 131, -100)
+    assert coordinator.ess_control is False
 
 
 async def test_enabling_experimental_needs_acknowledgement(

@@ -210,7 +210,33 @@ async def cmd_force(args: argparse.Namespace) -> None:
         await client.close()
 
 
+async def _print_ess(client: VeBusClient, address: int, label: str) -> None:
+    """Print the assistant's setpoint and the AC powers (positive = import)."""
+    state = await client.read_ess(address)
+    power = await client.read_ram_vars(
+        (RamVar.INVERTER_POWER_2, RamVar.OUTPUT_POWER, RamVar.INVERTER_POWER_1)
+    )
+    ac_in = power.get(RamVar.INVERTER_POWER_2)
+    setpoint = None if state.setpoint is None else -state.setpoint
+
+    def watts(value: float | None) -> str:
+        return "?" if value is None else f"{value:+.0f} W"
+
+    print(
+        f"{label}: assistant setpoint {watts(setpoint)}, AC in"
+        f" {watts(None if ac_in is None else -ac_in)}, AC out"
+        f" {watts(power.get(RamVar.OUTPUT_POWER))}, battery"
+        f" {watts(power.get(RamVar.INVERTER_POWER_1))}"
+    )
+
+
 async def cmd_ess_setpoint(args: argparse.Namespace) -> None:
+    """Hold a setpoint, then optionally write a release value and watch.
+
+    Nothing is written at the end unless --release is given: 0 W is not a
+    safe release value (the battery carries the whole load). --watch keeps
+    reading without writing, to see what the assistant falls back to.
+    """
     if not args.yes:
         sys.exit(
             "This controls how much power the Multi takes from the grid; add --yes."
@@ -219,20 +245,25 @@ async def cmd_ess_setpoint(args: argparse.Namespace) -> None:
     try:
         if args.address not in client.ess_records:
             sys.exit(f"No ESS assistant at address {args.address}")
+        loop = asyncio.get_running_loop()
         # Home Assistant/GX sign (positive = import) -> MK3 sign.
         value = -round(args.watts)
-        end = asyncio.get_running_loop().time() + args.seconds
-        while asyncio.get_running_loop().time() < end:
+        end = loop.time() + args.seconds
+        while loop.time() < end:
             await client.write_ess_setpoint(args.address, value)
-            state = await client.read_ess(args.address)
-            print(f"Setpoint {args.watts:+.0f} W (MK3 value {state.setpoint})")
+            await _print_ess(client, args.address, f"Holding {args.watts:+.0f} W")
             await asyncio.sleep(5)
+        if args.release is not None:
+            await client.write_ess_setpoint(args.address, -round(args.release))
+            print(f"Release setpoint {args.release:+.0f} W written once")
+        else:
+            print("Stopped refreshing; nothing written")
+        start = loop.time()
+        while loop.time() - start < args.watch:
+            await asyncio.sleep(5)
+            await _print_ess(client, args.address, f"{loop.time() - start:5.0f} s")
     finally:
-        try:
-            await client.write_ess_setpoint(args.address, 0)
-            print("Setpoint reset to 0 W")
-        finally:
-            await client.close()
+        await client.close()
 
 
 def main() -> None:
@@ -276,12 +307,24 @@ def main() -> None:
     force.set_defaults(func=cmd_force)
     ess = sub.add_parser(
         "ess-setpoint",
-        help="hold an ESS grid setpoint for a while (positive = import), then 0 W",
+        help="hold an ESS grid setpoint for a while (positive = import)",
     )
     ess.add_argument("port")
     ess.add_argument("watts", type=float)
     ess.add_argument("--seconds", type=float, default=60)
     ess.add_argument("--address", type=int, default=0, help="phase master (0..2)")
+    ess.add_argument(
+        "--release",
+        type=float,
+        help="write this setpoint once at the end (W, positive = import);"
+        " default: write nothing",
+    )
+    ess.add_argument(
+        "--watch",
+        type=float,
+        default=0,
+        help="keep reading for this many seconds afterwards, without writing",
+    )
     ess.add_argument("--yes", action="store_true")
     ess.set_defaults(func=cmd_ess_setpoint)
     args = parser.parse_args()

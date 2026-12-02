@@ -233,6 +233,10 @@ class VeBusNotSupportedError(VeBusError):
     """The device does not support the requested command or value."""
 
 
+class VeBusBusyError(VeBusError):
+    """Raised when a request is refused because it would delay others."""
+
+
 class VeBusWriteError(VeBusError):
     """The device did not accept a setting change."""
 
@@ -304,6 +308,10 @@ class VeBusClient:
         self._last_rx = 0.0
         self._readdress = False
         self._long_frames = False
+        # While True, long-frame sessions (setting writes, saving, reading
+        # setting ranges) are refused: they hold the bus and would delay a
+        # time-critical write such as the ESS setpoint refresh.
+        self.long_frames_blocked = False
         self._connection_lost = False
         self.stats = ClientStatistics()
         self.mk3_version: int | None = None
@@ -837,8 +845,12 @@ class VeBusClient:
         mode 2 only. The current remote panel state is read with 'D' and sent
         back unchanged. Afterwards mode 1 is restored; if that fails it is
         retried before the next request. Holds the lock for the whole block,
-        so polling pauses meanwhile.
+        so polling pauses meanwhile. Refused while ``long_frames_blocked``.
         """
+        if self.long_frames_blocked:
+            raise VeBusBusyError(
+                "Settings can't be changed while ESS external control is on"
+            )
         async with self._lock:
             # Keep the frames of the session for diagnostics (see last_write).
             self._capture = []

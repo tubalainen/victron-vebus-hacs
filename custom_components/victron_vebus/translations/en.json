@@ -598,7 +598,21 @@
         "name": "Solar & wind priority"
       },
       "ess_external_control": {
-        "name": "ESS external control"
+        "name": "ESS external control",
+        "state_attributes": {
+          "write_failures": {
+            "name": "Failed writes in a row"
+          },
+          "write_failures_total": {
+            "name": "Failed writes"
+          },
+          "last_successful_write": {
+            "name": "Last successful write"
+          },
+          "controlled_by": {
+            "name": "Controlled by"
+          }
+        }
       },
       "ess_disable_charge": {
         "name": "ESS disable charge"
@@ -795,6 +809,9 @@
     "critical_locked": {
       "message": "{action} is a critical change: {risk}. Turn on \"Allow critical changes\" first; it turns itself off again after 10 minutes."
     },
+    "device_owned": {
+      "message": "{action} is refused while the {owner} controls the Multi. Turn the {owner} off first."
+    },
     "nothing_to_save": {
       "message": "No settings were changed since the Multi last started or since the last save."
     },
@@ -806,6 +823,9 @@
     },
     "ess_control_disabled": {
       "message": "ESS external control is turned off in the integration settings."
+    },
+    "ess_control_active": {
+      "message": "Settings can't be changed or saved while ESS external control is on: the long write would delay the setpoint refresh. Turn ESS external control off first."
     }
   },
   "issues": {

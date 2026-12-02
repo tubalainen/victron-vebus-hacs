@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+import inspect
 
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -14,7 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER, SIGNAL_RANGES
 from .coordinator import VeBusCoordinator
-from .vebus import VeBusError, VeBusNotSupportedError
+from .vebus import VeBusBusyError, VeBusError, VeBusNotSupportedError
 
 
 @callback
@@ -115,8 +116,16 @@ class VeBusEntity(CoordinatorEntity[VeBusCoordinator]):
     async def async_device_call[T](self, call: Awaitable[T]) -> T:
         """Run a command on the device and publish the resulting state.
 
-        Errors become translated Home Assistant exceptions.
+        Errors become translated Home Assistant exceptions. Refused while
+        someone (the ESS controller) owns the device's control.
         """
+        if self.coordinator.ess_owner is not None:
+            if inspect.iscoroutine(call):
+                call.close()
+            name = self.name if isinstance(self.name, str) else None
+            self.coordinator.require_not_owned(
+                name or self.entity_id or self.entity_description.key
+            )
         try:
             result = await call
         except ValueError as err:
@@ -124,6 +133,10 @@ class VeBusEntity(CoordinatorEntity[VeBusCoordinator]):
                 translation_domain=DOMAIN,
                 translation_key="invalid_value",
                 translation_placeholders={"error": str(err)},
+            ) from err
+        except VeBusBusyError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="ess_control_active"
             ) from err
         except VeBusNotSupportedError as err:
             raise ServiceValidationError(

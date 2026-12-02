@@ -21,10 +21,35 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   phase master (L1–L3).
 - **ESS external control:** the setpoint is only sent while this switch is on. While
   it is on, the setpoint is re-sent at least every 10 seconds, because the assistant
-  falls back when it receives no updates. Turning it off writes 0 W, which returns the
-  assistant to its normal behaviour. Unloading the integration and stopping Home
-  Assistant do the same. The switch always starts **off**: control is never resumed
-  without someone turning it on; the setpoint numbers keep their values.
+  falls back when it receives no updates. Turning it off writes the **hold setpoint**
+  once (the AC output power plus 50 W, so the grid carries the loads and the battery
+  isn't discharged) and then stops refreshing it, so the assistant falls back to its own
+  control when it expires. Unloading the integration and stopping Home Assistant do the
+  same. Up to 1.1.15 this wrote 0 W, which in ESS mode 3 makes the battery carry the
+  whole load with no minimum SoC. The switch always starts **off**: control is never
+  resumed without someone turning it on; the setpoint numbers keep their values.
+- **Reconnects and restarts turn control off (1.1.16).** When the MK3 connection is
+  re-established (unplugged, link lost) or the Multi restarts (it sends boot frames;
+  its ESS setpoint and flags return to their defaults), external control is turned off
+  and the hold setpoint is written once. Turn it on again yourself. Each such reset
+  fires a `victron_vebus_reset` event with `config_entry_id`, `reason` (`reconnected`
+  or `device_restarted`) and `ess_control_stopped`, also when control was off, which
+  automations can use for a notification.
+- **Failed writes (1.1.16).** The *ESS external control* switch shows the failed ESS
+  writes in a row and in total, and the time of the last successful write, as
+  attributes. A successful write resets the count in a row. The diagnostics also show
+  the last error.
+- **Ownership lock (1.1.16, for the planned ESS controller).** While the ESS
+  controller (see [ESS controller design](ess-controller.md)) controls the Multi, every
+  entity and action that changes the device is refused with a message naming it: the
+  ESS switches and setpoints, the mode, the settings and features, the buttons and all
+  `victron_vebus` actions. Reading, and the *Allow critical changes* switch, still work.
+  The *ESS external control* switch shows who is in control (*Controlled by*). Nothing
+  takes the lock yet.
+- **No setting changes while in control (1.1.16).** Changing or saving a setting
+  holds the bus for a long-frame session, which could delay the setpoint refresh. While
+  *ESS external control* is on, these are refused with a message, and setting ranges
+  that are still missing are not read. Settings are still read as usual.
 - **ESS disable charge / disable feed-in:** the assistant's flags, written to every
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over

@@ -41,6 +41,25 @@ async def async_get_config_entry_diagnostics(
         "ess_records": {str(k): v for k, v in client.ess_records.items()},
         "ess_control": coordinator.ess_control,
         "ess_setpoints": {str(k): v for k, v in coordinator.ess_setpoints.items()},
+        "ess_owner": coordinator.ess_owner,
+        "ess_inputs": asdict(coordinator.ess_inputs()),
+        "ess_release": coordinator.ess_release,
+        "ess_refresh_paused_since": (
+            coordinator.ess_refresh_paused_since.isoformat()
+            if coordinator.ess_refresh_paused_since
+            else None
+        ),
+        "ess_hold_margin": coordinator.ess_hold_margin,
+        "ess_writes": {
+            "failures_in_a_row": coordinator.ess_write_failures,
+            "failures_total": coordinator.ess_write_failures_total,
+            "last_error": coordinator.ess_last_write_error,
+            "last_ok": (
+                coordinator.ess_last_write_ok.isoformat()
+                if coordinator.ess_last_write_ok
+                else None
+            ),
+        },
         "battery_limits_enabled": coordinator.battery_limits_enabled,
         "interface_flags_supported": client.interface_flags_supported,
         "keep_awake": coordinator.keep_awake,

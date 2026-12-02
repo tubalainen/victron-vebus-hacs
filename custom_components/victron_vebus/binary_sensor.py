@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import VeBusConfigEntry, VeBusCoordinator
 from .entity import VeBusEntity
-from .vebus import Led, LedState, RamVar, Setting, SettingFlag
+from .vebus import RamVar, Setting, SettingFlag
 from .vebus.models import VeBusState
 
 PARALLEL_UPDATES = 0
@@ -42,14 +42,6 @@ def _has_ram(var: RamVar) -> Callable[[VeBusCoordinator], bool]:
     return lambda coordinator: coordinator.client.ram_var_info.get(var) is not None
 
 
-def _ac_input_connected(state: VeBusState) -> bool | None:
-    # The mains LED is lit while the AC input relay is closed and blinks while
-    # AC is present but the device has not connected to it (yet).
-    if state.leds is None or not state.leds.known:
-        return None
-    return state.leds.state(Led.MAINS) is LedState.ON
-
-
 def _ups_function(state: VeBusState) -> bool | None:
     # UPS is on while the "disable wave check" bit is clear.
     disabled = state.setting_flag(Setting.FLAGS_0, SettingFlag.DISABLE_WAVE_CHECK)
@@ -61,7 +53,7 @@ BINARY_SENSORS: tuple[VeBusBinarySensorEntityDescription, ...] = (
         key="ac_input_connected",
         translation_key="ac_input_connected",
         device_class=BinarySensorDeviceClass.POWER,
-        value_fn=_ac_input_connected,
+        value_fn=lambda state: state.ac_input_connected,
     ),
     VeBusBinarySensorEntityDescription(
         key="relay",

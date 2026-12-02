@@ -349,15 +349,28 @@ class VeBusEssControlSwitch(VeBusEntity, SwitchEntity):
     """Lets Home Assistant control the ESS grid setpoint (experimental).
 
     While on, the setpoint numbers are written to the ESS assistant and
-    refreshed regularly. Turning it off writes 0 W, which returns the
-    assistant to its standard behaviour, and so does stopping Home Assistant.
-    It always starts off: control is never resumed without a person asking.
+    refreshed regularly. Turning it off writes the release setpoint once (the
+    hold setpoint: the grid carries the loads; never 0 W), and so does
+    stopping Home Assistant. It always starts off: control is never resumed
+    without a person asking.
     """
 
     @property
     def is_on(self) -> bool:
         """Return whether Home Assistant controls the ESS setpoint."""
         return self.coordinator.ess_control
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Report the failed ESS writes, the last successful one and the owner."""
+        coordinator = self.coordinator
+        last_ok = coordinator.ess_last_write_ok
+        return {
+            "write_failures": coordinator.ess_write_failures,
+            "write_failures_total": coordinator.ess_write_failures_total,
+            "last_successful_write": last_ok.isoformat() if last_ok else None,
+            "controlled_by": coordinator.ess_owner,
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start controlling the ESS setpoint."""
@@ -391,8 +404,6 @@ class VeBusEssFlagSwitch(VeBusEntity, SwitchEntity):
         await self._async_set(False)
 
     async def _async_set(self, on: bool) -> None:
-        client = self.coordinator.client
-        for address in client.ess_records:
-            await self.async_device_call(
-                client.write_ess_flags(address, **{self.entity_description.flag: on})
-            )
+        await self.async_device_call(
+            self.coordinator.async_write_ess_flags(**{self.entity_description.flag: on})
+        )
