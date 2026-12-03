@@ -15,6 +15,33 @@ Home Assistant can set the power taken from or fed into the grid, like a GX devi
 "ESS mode 3". The assistant is found at startup by walking its RAM records (the ESS
 wiki §3.6). Without the assistant or the option, no ESS control entities are created.
 
+### Requirements
+
+- **The ESS assistant, installed and configured in the Multi with VEConfigure.** The
+  integration can't install or configure assistants. See
+  [Before you start](installation.md#before-you-start-configure-the-multi-with-victrons-software).
+- *Monitor and control*, and the option *Enable ESS external control (experimental)*
+  turned on (*Settings → Devices & services → Victron VE.Bus → Configure*).
+- Nothing else. ESS external control as it is today uses only the Multi's own data over
+  the MK3. **A SmartShunt, an MPPT solar charger or a GX device is not needed**, and no
+  other entities are connected to it.
+
+### Which entities are used
+
+None to choose. *ESS external control* sends the setpoint you set in the *ESS grid
+setpoint* number, nothing more. If you want the setpoint to follow something (the
+battery's SoC from a SmartShunt, solar power, the time of day), write that logic as a
+Home Assistant automation that sets the number. The Multi's own battery protection
+(sustain, low battery) always takes priority.
+
+The planned [ESS controller](ess-controller.md) will calculate the setpoint itself. It
+is not built yet. In its design you choose a profile and pick the input entities
+(SmartShunt SoC and voltage, MPPT PV power and so on) in *Reconfigure*; what each
+profile needs is in its §5.2. Until it exists, nothing here needs a SmartShunt or an
+MPPT.
+
+### Using it
+
 - **ESS grid setpoint:** positive takes power from the grid, negative feeds power
   into the grid. This is the same sign as the GX device's AcPowerSetpoint; the
   integration inverts it for the MK3. On three-phase systems there is one setpoint per
@@ -54,6 +81,41 @@ wiki §3.6). Without the assistant or the option, no ESS control entities are cr
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over
   the setpoint.
+
+### Updating to 1.1.16
+
+The update needs nothing from you: the configuration and the entities are unchanged.
+What behaves differently:
+
+- Turning *ESS external control* off, and stopping or reloading the integration, write
+  the hold setpoint instead of 0 W.
+- An MK3 reconnect or a restart of the Multi turns the control off. An automation that
+  expects the control to stay on should listen for the `victron_vebus_reset` event and
+  turn it on again, or notify you.
+- While the control is on, changing or saving a setting is refused. Turn the control
+  off first.
+
+### Going back from ESS to normal operation
+
+Pick the level you want:
+
+1. **Stop controlling from Home Assistant, keep ESS in the Multi:** turn *ESS external
+   control* off. The hold setpoint is written once, then nothing more, and the ESS
+   assistant runs on its own settings. What the assistant does once the setpoint stops
+   being refreshed is not yet verified on hardware (see the warning above).
+2. **Remove the ESS entities from Home Assistant:** turn the option *Enable ESS external
+   control* off (*Settings → Devices & services → Victron VE.Bus → Configure*). The
+   integration reloads, writes the hold setpoint if the control was on, and no longer
+   provides the ESS entities. Home Assistant keeps them in the entity list as no longer
+   provided; delete them there if you don't want to keep them. Monitoring and the other
+   controls stay.
+3. **Run the Multi as a plain inverter/charger without ESS:** remove the ESS assistant
+   with VEConfigure (it can't be done over the integration). Disable the integration
+   while VEConfigure uses the MK3, see
+   [Changing the configuration later](installation.md#before-you-start-configure-the-multi-with-victrons-software).
+   When the integration starts again it finds no assistant and no longer provides the
+   ESS entities (delete them as in 2); the Multi is then controlled with the mode select
+   (on, charger only, inverter only, off).
 
 ## Battery operational limits (advanced, experimental)
 

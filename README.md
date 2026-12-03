@@ -56,6 +56,10 @@ The complete list is in [Features](docs/features.md).
   awake function.
 - Exactly one program may use the MK3 at a time. Close VictronConnect and VEConfigure
   while Home Assistant is running.
+- **A Multi already configured with Victron's own software** (VEConfigure): system
+  configuration, grid code, battery settings and assistants such as ESS. The
+  integration can't do that setup. See
+  [Before you start](docs/installation.md#before-you-start-configure-the-multi-with-victrons-software).
 
 ## Quick start
 

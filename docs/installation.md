@@ -9,6 +9,33 @@
   awake function.
 - Exactly one program may use the MK3 at a time. Close VictronConnect and VEConfigure
   while Home Assistant is running.
+- **The Multi must already be configured with Victron's own software.** The
+  integration doesn't set up a Multi from scratch. See the next section.
+
+## Before you start: configure the Multi with Victron's software
+
+The integration reads the Multi and changes a selection of settings on it, but it can't
+do the basic setup. Do that first with Victron's configuration software (VEConfigure, or
+VictronConnect where it covers your device), through the same MK3-USB, and check that the
+Multi works on its own before adding the integration:
+
+- the system configuration: a single unit, or units in parallel, split-phase or
+  three-phase
+- the grid code and the AC input settings
+- the battery type and its charge voltages and currents (these can be changed later in
+  Home Assistant, but must be right from the start)
+- **assistants, such as ESS**: an assistant can only be installed or changed with
+  VEConfigure. If you want [ESS external control](ess-and-bms.md#ess-external-control-experimental),
+  install and configure the ESS assistant first.
+
+Settings that need a higher access level, firmware updates and factory resets are also
+only done with Victron's software.
+
+**Changing the configuration later:** only one program may use the MK3. Disable the
+integration first (*Settings → Devices & services → Victron VE.Bus → ⋮ → Disable*),
+or stop Home Assistant, then run VEConfigure, close it and enable the integration
+again. The integration reads the device again when it starts, so a newly installed or
+removed ESS assistant shows up (or disappears) then.
 
 ## Installation
 
@@ -22,6 +49,19 @@
    *Monitor and control* shows a warning you must confirm: **do not change any setting
    if you are not sure what it does.** You can switch between the two later with
    *Settings → Devices & services → Victron VE.Bus → ⋮ → Reconfigure*.
+
+## Updating
+
+Update in HACS and restart Home Assistant. Nothing else is needed: the configuration,
+the options and the entities (with their history, dashboards and automations) are kept.
+Entities that a release removes are deleted by the integration itself, and the release
+notes say so.
+
+Read the [release notes](releases/) before updating. Some releases change behaviour, for
+example 1.1.16 for ESS external control (see
+[Updating to 1.1.16](ess-and-bms.md#updating-to-1116)). While Home Assistant restarts the
+Multi carries on by itself: if ESS external control was on, the hold setpoint is
+written when Home Assistant stops, and the control switch starts off afterwards.
 
 ## Device path and Docker
 
