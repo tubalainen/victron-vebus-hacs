@@ -5,14 +5,14 @@
 | Page | What it covers |
 |---|---|
 | [Features](features.md) | The complete feature list |
-| [Installation and setup](installation.md) | Requirements, installing with HACS, *Monitor only* vs. *Monitor and control*, options |
+| [Installation and setup](installation.md) | Requirements, configuring the Multi with Victron's software first, installing and updating with HACS, *Monitor only* vs. *Monitor and control*, options |
 | [Entities](entities.md) | Every sensor, switch, number and button, and multi-unit, Quattro and Compact devices |
 | [Energy](energy.md) | The kWh sensors and how to use them in the Energy dashboard |
 | [Alarm notifications](alarms.md) | The Alarm event entity, repair issues and a notification example |
 | [Connection health and keep awake](connection.md) | Link quality, timeouts and the *Keep awake* switch |
 | [Controlling the Multi](controls.md) | The *Allow critical changes* lock, saving permanently, stopping grid charging, the modes compared, the risks, the guided dialog and how settings are written |
 | [Actions](actions.md) | `set_mode`, `set_setting`, `set_feature`, `equalise`, `restart`, `save_settings` and `set_remote_panel_state` for automations |
-| [ESS and battery operational limits](ess-and-bms.md) | ESS external control and BMS-style battery limits (advanced) |
+| [ESS and battery operational limits](ess-and-bms.md) | ESS external control (requirements, going back to normal operation) and BMS-style battery limits (advanced) |
 | [ESS controller (design)](ess-controller.md) | Design draft: running ESS without a GX device, with Home Assistant calculating the setpoint |
 | [Command line tool](cli.md) | Testing on the hardware without Home Assistant |
 | [Development](development.md) | Tests, code layout and releasing |
