@@ -780,7 +780,9 @@ interrupts AC-out 1 (§7.10).
 3. **Update the VE.Bus firmware** to the latest version. **An update resets all
    settings to factory defaults**, so it comes before the configuration.
 4. **Configure every tab** in VE.Configure according to the baseline in §11.1.
-5. **Install the ESS assistant** and select grid code **EN 50549-1**. Changing the
+5. **Install the ESS assistant** and select the grid code the grid operator accepts
+   (Victron has no Swedish entry; see [The grid code for ESS in
+   Sweden](grid-code-sweden.md)). Changing the
    grid code normally requires a password from a Victron dealer. Record every value
    the assistant wizard asks for (battery type, sustain and cut-off voltages) in the
    baseline.
@@ -986,10 +988,10 @@ priority) **off**.
 | Item | Value | Source / status |
 |---|---|---|
 | GX device | **Victron requires one**: "ESS requires at least: … one GX device" | [ESS introduction §2.6](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/ess-introduction-and-features.html). Running ESS from Home Assistant over the MK3 is outside Victron's support (H1). |
-| Grid code | Required even without export: "Where this setting is left as None, the system will not supply battery energy to support local AC loads while the grid is connected. It must be changed even where there is no intention to export DC energy to the grid." | ESS configuration §5.2. **Which** code applies in Sweden is for the grid operator to say; *Europe: EN50549-1:2019* was looked at. |
+| Grid code | Required even without export: "Where this setting is left as None, the system will not supply battery energy to support local AC loads while the grid is connected. It must be changed even where there is no intention to export DC energy to the grid." | ESS configuration §5.2. **Which** code applies in Sweden is for the grid operator to say. There is no Swedish entry; *Europe: EN50549-1:2019* is the one certified for this model, and its defaults differ from the Swedish recommended values: [The grid code for ESS in Sweden](grid-code-sweden.md). |
 | AC input related settings | **Above selected gridcode plus LOM B (compliant)** | LOM is required with ESS, also without feed-in (grid codes FAQ Q4, ESS system design §3.7). "On the MultiPlus-II models, all grid codes use Type B" (grid codes §2.7). The "no LOM detection (not compliant)" option is only allowed with external anti-islanding equipment (§2.6). |
 | Use AUX1 as disable FeedIn signal | **off** | Nothing is wired to AUX1. ESS FAQ Q26: feed-in "can be blocked unintentionally"; "clear the relevant grid code option if it is not wanted". Its behaviour with AUX1 open is not documented in what was read. |
-| Other European grid code settings | as set by the grid code | Don't change. |
+| Other European grid code settings | The Swedish protection values: over voltage 110 % Un / 60 s and 115 % Un / 0,2 s, under voltage 85 % Un / 0,2 s, over frequency 51,5 Hz / 0,5 s, under frequency 47,5 Hz / 0,5 s; the rest as set by the grid code | The owner's answer of 2026-12-05. The full list and its sources: [The grid code for ESS in Sweden §8](grid-code-sweden.md#8-the-settings-that-follow). Changing them needs the grid code password. |
 | Virtual switch | Do not use VS | ESS configuration §5.2 step 2 |
 | Battery type | LiFePO4, no BMS communication | Wizard list not seen yet. |
 | Sustain voltage | 25.0 V | Lithium, 24 V (ESS depth of discharge §6.3); exit 0.2 V above. |
@@ -1059,7 +1061,10 @@ about DC-coupled feed-in on the GX device).
   §3.3, §5 and §6.
 - Whether the assistant feeds in excess solar when the battery is full, without a GX
   device to switch that off ([ESS without a GX device](ess-without-gx.md) §6, T9).
-- Which grid code the grid operator requires (the choice is locked once sent).
+- The grid code: answered by the owner on 2026-12-05 (*Europe: EN50549-1:2019* with
+  the Swedish protection values, no notification); the answers aren't backed by a
+  document from the operator here. [The grid code for ESS in
+  Sweden](grid-code-sweden.md) §7–8.
 - Dynamic cut-off values for discharging to 5 % SoC (§11.1.1): no Victron values;
   needs a discharge log.
 - The MultiPlus-II transfer time with *UPS function* on, from a Victron source.

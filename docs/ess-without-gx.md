@@ -251,9 +251,14 @@ dynamic cut-off and sustain bound the first; the flag bounds the second.
 
 ## 8. Before the ESS assistant is installed
 
-1. **The grid operator**: which grid code it requires, and what must be notified for a
-   second grid-parallel inverter. The choice is locked with a password once sent, and
-   Victron's pages don't say which code applies in Sweden.
+1. **The grid operator**: which grid code it accepts, and what must be notified for a
+   second grid-parallel inverter. The choice is locked with a password once sent.
+   Victron has no Swedish entry; the entry certified for this model is *Europe:
+   EN50549-1:2019*, and its defaults differ from the Swedish recommended values. The
+   comparison and the questions for the operator are in
+   [The grid code for ESS in Sweden](grid-code-sweden.md). The owner's answers
+   (2026-12-05): *Europe: EN50549-1:2019* with the Swedish protection values, entered
+   as listed in [§8 there](grid-code-sweden.md#8-the-settings-that-follow).
 2. *Virtual switch* → *Do not use VS* ([ess-conf] §5.2 step 2).
 3. *Use AUX1 as disable FeedIn signal* → off, since nothing is wired to AUX1
    ([ess-faq] Q26); with it on, the battery might never discharge (Q24).
