@@ -9,6 +9,7 @@ license = "MIT"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["no_statistics: the load statistics hold no history in this test"]
 
 [tool.coverage.run]
 source = ["custom_components.victron_vebus"]

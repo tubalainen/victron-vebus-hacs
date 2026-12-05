@@ -14,6 +14,8 @@
 | [Actions](actions.md) | `set_mode`, `set_setting`, `set_feature`, `equalise`, `restart`, `save_settings` and `set_remote_panel_state` for automations |
 | [ESS and battery operational limits](ess-and-bms.md) | ESS external control and BMS-style battery limits (advanced) |
 | [ESS controller (design)](ess-controller.md) | Design draft: running ESS without a GX device, with Home Assistant calculating the setpoint |
+| [ESS without a GX device (research)](ess-without-gx.md) | What Victron documents about ESS over the MK3, the alternatives, the control model with the two flags, and the hardware tests that remain |
+| [Peak shaving on price](peak-shaving.md) | Charge at low spot prices, let the battery carry the loads at high ones, without mode switching. The plan is shown as advice (since 1.1.17); controlling the Multi is planned |
 | [Command line tool](cli.md) | Testing on the hardware without Home Assistant |
 | [Development](development.md) | Tests, code layout and releasing |
 | [Analysis and roadmap](ANALYSIS.md) | Protocol notes, the version history and what still needs verifying on hardware |

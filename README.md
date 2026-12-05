@@ -43,6 +43,9 @@ the analysis and the roadmap.
 - **Multi-unit systems** (parallel, split-phase, three-phase), **Quattro** and
   **Compact** devices, **ESS** external control and BMS-style **battery operational
   limits**. See [ESS and battery operational limits](docs/ess-and-bms.md).
+- **Price plan (advice only)**: from the prices of a Nord Pool sensor, when the battery
+  would charge from the grid, hold, or carry the loads. Nothing is sent to the Multi.
+  See [Peak shaving on price](docs/peak-shaving.md#11-phase-0-as-built).
 - **Robust connection**: a bundled pure-Python driver that reconnects by itself, keeps
   the last good values through missed replies and reports its link quality. See
   [Connection health](docs/connection.md).
@@ -85,6 +88,7 @@ More in [Installation and setup](docs/installation.md), including the options.
 | [Controlling the Multi](docs/controls.md) | The *Allow critical changes* lock, saving permanently, stopping grid charging, the modes compared, the risks, the guided dialog and how settings are written |
 | [Actions](docs/actions.md) | `set_mode`, `set_setting`, `set_feature`, `equalise`, `restart`, `save_settings` and `set_remote_panel_state` for automations |
 | [ESS and battery operational limits](docs/ess-and-bms.md) | ESS external control and BMS-style battery limits (advanced) |
+| [Peak shaving on price](docs/peak-shaving.md) | A plan from Nord Pool prices for when the battery charges, holds and carries the loads, shown as advice |
 | [Command line tool](docs/cli.md) | Testing on the hardware without Home Assistant |
 | [Development](docs/development.md) | Tests, code layout and releasing |
 | [Analysis and roadmap](docs/ANALYSIS.md) | Protocol notes, the version history and what still needs verifying on hardware |

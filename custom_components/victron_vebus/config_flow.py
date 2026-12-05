@@ -21,11 +21,14 @@ from homeassistant.const import CONF_DEVICE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
+    SelectSelectorMode,
     SerialPortSelector,
     TextSelector,
 )
@@ -52,15 +55,37 @@ from .const import (
     CONF_ENABLE_BATTERY_LIMITS,
     CONF_ENABLE_CONTROLS,
     CONF_ENABLE_ESS_CONTROL,
+    CONF_PS_ALLOW_GRID_CHARGE,
+    CONF_PS_BATTERY_COST,
+    CONF_PS_CAPACITY,
+    CONF_PS_CHARGE_MAX_SOC,
+    CONF_PS_EFFICIENCY,
+    CONF_PS_ENABLED,
+    CONF_PS_HOUSE_BATTERY_BLOCK,
+    CONF_PS_HOUSE_BATTERY_DISCHARGING,
+    CONF_PS_HOUSE_BATTERY_ENTITY,
+    CONF_PS_MAX_GRID_CHARGE,
+    CONF_PS_MIN_SOC,
+    CONF_PS_PRICE_ADDER,
+    CONF_PS_PRICE_ENTITY,
+    CONF_PS_PRICE_MULTIPLIER,
+    CONF_PS_SOC_ENTITY,
     CONF_SCAN_INTERVAL,
     CONF_USAGE,
     DEFAULT_ADDRESS,
     DEFAULT_NAME,
+    DEFAULT_PS_CHARGE_MAX_SOC,
+    DEFAULT_PS_EFFICIENCY,
+    DEFAULT_PS_MAX_GRID_CHARGE,
+    DEFAULT_PS_MIN_SOC,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     PROBE_TIMEOUT,
+    PS_NEGATIVE,
+    PS_OPTION_PREFIX,
+    PS_POSITIVE,
     USAGE_CONTROL,
     USAGE_MONITOR,
 )
@@ -433,15 +458,14 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose between the integration settings and the device actions."""
-        if self.config_entry.state is not ConfigEntryState.LOADED or not (
-            self.config_entry.options.get(CONF_ENABLE_CONTROLS, False)
-        ):
-            # Monitoring only: there are no device actions.
+        """Choose between the settings, the price plan and the device actions."""
+        if self.config_entry.state is not ConfigEntryState.LOADED:
             return await self.async_step_settings()
-        return self.async_show_menu(
-            step_id="init", menu_options=["settings", "actions"]
-        )
+        menu_options = ["settings", "peak_shaving"]
+        if self.config_entry.options.get(CONF_ENABLE_CONTROLS, False):
+            # Monitoring only has no device actions.
+            menu_options.append("actions")
+        return self.async_show_menu(step_id="init", menu_options=menu_options)
 
     async def async_step_settings(
         self, user_input: dict[str, Any] | None = None
@@ -516,6 +540,56 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data=self._pending)
         return self.async_show_form(step_id="disable_battery_limits")
+
+    # ------------------------------------------------------------------
+    # Peak shaving on price (advice only)
+
+    async def async_step_peak_shaving(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set up the price plan. Optional: checked only when it is enabled."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if user_input.get(CONF_PS_ENABLED):
+                errors = self._peak_shaving_errors(user_input)
+            if not errors:
+                options = {
+                    key: value
+                    for key, value in self.config_entry.options.items()
+                    if not key.startswith(PS_OPTION_PREFIX)
+                }
+                return self.async_create_entry(data={**options, **user_input})
+        return self.async_show_form(
+            step_id="peak_shaving",
+            data_schema=self.add_suggested_values_to_schema(
+                _peak_shaving_schema(),
+                user_input if user_input is not None else self.config_entry.options,
+            ),
+            errors=errors,
+        )
+
+    def _peak_shaving_errors(self, user_input: dict[str, Any]) -> dict[str, str]:
+        """Return what is missing or wrong in the price plan's options."""
+        errors: dict[str, str] = {}
+        for key in (
+            CONF_PS_PRICE_ENTITY,
+            CONF_PS_SOC_ENTITY,
+            CONF_PS_CAPACITY,
+            CONF_PS_BATTERY_COST,
+        ):
+            if user_input.get(key) in (None, ""):
+                errors[key] = "ps_required"
+        if price_entity := user_input.get(CONF_PS_PRICE_ENTITY):
+            price = self.hass.states.get(price_entity)
+            if price is None or not isinstance(
+                price.attributes.get("raw_today"), (list, tuple)
+            ):
+                errors[CONF_PS_PRICE_ENTITY] = "ps_price_entity_not_supported"
+        if user_input.get(CONF_PS_MIN_SOC, 0) > user_input.get(
+            CONF_PS_CHARGE_MAX_SOC, 100
+        ):
+            errors[CONF_PS_CHARGE_MAX_SOC] = "ps_soc_limits"
+        return errors
 
     # ------------------------------------------------------------------
     # Guided device actions
@@ -795,6 +869,67 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
             errors=errors,
             description_placeholders=placeholders,
         )
+
+
+def _number(
+    minimum: float,
+    maximum: float,
+    unit: str | None = None,
+    step: float | None = None,
+) -> NumberSelector:
+    config = NumberSelectorConfig(
+        min=minimum,
+        max=maximum,
+        step="any" if step is None else step,
+        mode=NumberSelectorMode.BOX,
+    )
+    if unit is not None:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
+
+
+def _peak_shaving_schema() -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_PS_ENABLED, default=False): BooleanSelector(),
+            vol.Optional(CONF_PS_PRICE_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain="sensor")
+            ),
+            vol.Required(CONF_PS_PRICE_MULTIPLIER, default=1.0): _number(0, 10),
+            vol.Required(CONF_PS_PRICE_ADDER, default=0.0): _number(-1000, 100000),
+            vol.Optional(CONF_PS_SOC_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="battery")
+            ),
+            vol.Optional(CONF_PS_CAPACITY): _number(0.1, 1000, "kWh"),
+            vol.Optional(CONF_PS_BATTERY_COST): _number(0, 100000),
+            vol.Required(CONF_PS_EFFICIENCY, default=DEFAULT_PS_EFFICIENCY): _number(
+                30, 100, "%", 1
+            ),
+            vol.Required(CONF_PS_MIN_SOC, default=DEFAULT_PS_MIN_SOC): _number(
+                0, 95, "%", 1
+            ),
+            vol.Required(
+                CONF_PS_CHARGE_MAX_SOC, default=DEFAULT_PS_CHARGE_MAX_SOC
+            ): _number(5, 100, "%", 1),
+            vol.Required(CONF_PS_ALLOW_GRID_CHARGE, default=True): BooleanSelector(),
+            vol.Required(
+                CONF_PS_MAX_GRID_CHARGE, default=DEFAULT_PS_MAX_GRID_CHARGE
+            ): _number(0, 10000, "W", 10),
+            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=True): BooleanSelector(),
+            vol.Optional(CONF_PS_HOUSE_BATTERY_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+            vol.Required(
+                CONF_PS_HOUSE_BATTERY_DISCHARGING, default=PS_POSITIVE
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[PS_POSITIVE, PS_NEGATIVE],
+                    translation_key="ps_house_battery_discharging",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+    )
 
 
 def _usage_schema() -> vol.Schema:

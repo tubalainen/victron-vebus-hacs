@@ -43,7 +43,7 @@ async def _action(
     """Open the options, go to the device actions and pick one action."""
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["settings", "actions"]
+    assert result["menu_options"] == ["settings", "peak_shaving", "actions"]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "actions"}
     )
@@ -75,10 +75,15 @@ def _remote_frames(fake_mk3: FakeMK3) -> list[bytes]:
 async def test_monitor_only_has_no_actions(
     hass: HomeAssistant, fake_mk3: FakeMK3
 ) -> None:
-    """A monitoring entry goes straight to the settings form."""
+    """A monitoring entry has no device actions in its menu."""
     entry = _entry(controls=False)
     await _setup(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["settings", "peak_shaving"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "settings"}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "settings"
 
