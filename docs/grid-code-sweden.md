@@ -104,12 +104,31 @@ given. None of the documents there mentions Sweden, EIFS 2018:2 or a Swedish ope
 | [Kiwa 19-183-02][cert-19] (2021-02-16) | EN 50549-1:2019, the same model. Limitations: "Voltage related active power reduction is not implemented. UVRT capability is not implemented." |
 | [Kiwa 20-128-02][cert-62116] (2021-02-17) | IEC 62116:2014, anti-islanding. |
 | [Kiwa 20-065-02][cert-dk] (2021-02-17) | Denmark, TR 3.3.1. |
-| [Rikta Rätt][rikta-csv], Energiföretagen's list of 2026-11-23 | Row 577: "Victron Energy; MultiPlus-II 230 V 24/3000/70-32; Programvara 471; 2,4 kW; … Sol/Batteri; Granskad 2022-02-07; Hybrid". Energiföretagen: the review checks "att anläggningarna kan ställas in rätt, inte att de är inställda rätt", the list "har … ingen legal status", and it is "inte fullt anpassad för energilager" ([Rikta Rätt][rikta]). |
+| Rikta Rätt, Energiföretagen's list of 2026-11-23 ([PDF][rikta-pdf], [CSV][rikta-csv]; the two have the same Victron rows) | Row 577: "Victron Energy; MultiPlus-II 230 V 24/3000/70-32; Programvara 471; Effekt 2,4 kW; Antal faser 3; Sol/Batteri; Granskad 2022-02-07; Hybrid". Energiföretagen: the review checks "att anläggningarna kan ställas in rätt, inte att de är inställda rätt", the list "har … ingen legal status", and it is "inte fullt anpassad för energilager" ([Rikta Rätt][rikta]). |
 
 The firmware here is 556, later than the versions on the certificate (508, if the last
 three digits of "2611508" are the version, as in Victron's notation "xxxx510"; that is
 a reading) and on Rikta Rätt (471). No document was found that lists 556 for this
-model.
+model. Rikta Rätt's later Victron rows give the software in the certificate's
+seven-digit form, for example "2629467" for the MultiPlus-II 48/3000/35-32 (row 2124,
+reviewed 2025-08-05); none of them is for a 24 V model.
+
+**The phases column on Rikta Rätt.** The list has 17 Victron rows. The 24 V model is
+in two of them, 577 and 578 (the GX model), both reviewed 2022-02-07 and both with
+*Antal faser* 3. The Victron rows with *Antal faser* 1 are all 48 V models (rows 1310,
+1311, 2118–2125 and 3451). The list has no explanation of the column; the
+[application form][rikta-form] has the field "Anslutning: Enfas / Trefas". This
+installation is one unit on one phase, so the list has no row that names this model
+with one phase. What the 3 stands for on a single-phase unit of 2,4 kW isn't stated
+(§9). Energiföretagen on what a listing means: "Att finnas med på Rikta Rätt-listan är
+inte en förutsättning för att en växelriktare ska kunna anslutas till elnätet", and it
+"innebär inte ett formellt godkännande av växelriktaren" ([Rikta Rätt][rikta]). The
+operator's answers for this installation are in §7.
+
+The list is being replaced: "Rikta Rätt 1.0 kommer upprätthållas fram till september
+2027", and its CSV version "avpubliceras till årsskiftet 2027/2028" ([Rikta
+Rätt][rikta]). The two links to the list above are to the version of 2026-11-23 and
+may stop working then.
 
 ## 5. The values: Sweden compared with *Europe: EN50549-1:2019*
 
@@ -269,6 +288,8 @@ the steps before and after the ESS assistant are in
 - A complete list of the entries published by Victron.
 - A certificate that lists firmware 556 for this model, and Victron's full change
   notes for the VE.Bus firmware after v510.
+- What *Antal faser* 3 means on Rikta Rätt's rows for the single-phase 24 V model, and
+  a row for that model with one phase (§4).
 - A post where a Swedish user says an operator accepted a specific Victron entry.
 - The text of ALP (behind a login) and of SS-EN 50549-1 with any Swedish annex
   (behind a paywall). The Swedish values above are from the forms that cite them.
@@ -284,7 +305,8 @@ mode][vec-demo] and [grid settings][vec-grid]; [VictronConnect configuration gui
 
 Sweden: [EIFS 2018:2][eifs-2018], [EIFS 2025:1][eifs-2025], [Ei on the network
 codes][ei-rfg], [RfG, Regulation (EU) 2016/631][rfg], [Elsäkerhetsverket][elsak],
-Energiföretagen's [Rikta Rätt][rikta] ([list][rikta-csv], [form][rikta-form]),
+Energiföretagen's [Rikta Rätt][rikta] (the list as [PDF][rikta-pdf] and
+[CSV][rikta-csv], [form][rikta-form]),
 Ellevio's [Typ A form][ellevio-typa], [battery page][ellevio-batt],
 [terms][ellevio-terms], [guide][ellevio-guide] and [installation page][ellevio-innan],
 [Mälarenergi][malarenergi].
@@ -312,6 +334,7 @@ User posts on Victron's forums, as evidence only: [2019][sw-2019], [2023][sw-202
 [rfg]: https://www.legislation.gov.uk/eur/2016/631/article/3
 [elsak]: https://www.elsakerhetsverket.se/privatpersoner/din-elanlaggning/bygga-och-renovera/installation-av-batterilager/planera-ditt-batterilager/
 [rikta]: https://www.energiforetagen.se/energifakta/elsystemet/produktion/solceller/rikta-ratt--vaxelriktare-for-solceller
+[rikta-pdf]: https://www.energiforetagen.se/4ad19f/globalassets/medlemsportalen-oppet/rikta-ratt/rikta-ratt-26-11-23.pdf
 [rikta-csv]: https://www.energiforetagen.se/4ad4ec/globalassets/medlemsportalen-oppet/rikta-ratt/rikta-ratt-26-11-23.csv
 [rikta-form]: https://www.energiforetagen.se/492bc8/globalassets/energiforetagen/energifakta/el/riktaratt_sv.pdf
 [ellevio-typa]: https://www.ellevio.se/globalassets/content/ovrigt/ellevio-anmalan-av-produktionsanlaggning-typ-a.pdf
