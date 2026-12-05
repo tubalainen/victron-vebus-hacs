@@ -115,6 +115,8 @@ class PlannedSlot:
     grid_kwh: float
     discharge_kwh: float
     charge_kwh: float
+    # The solar charger's forecast power, as the plan counted with it.
+    solar_w: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +308,7 @@ def make_plan(
                 grid_kwh=grid,
                 discharge_kwh=discharge,
                 charge_kwh=charge,
+                solar_w=max(slot.solar_w, 0.0),
             )
         )
     cost -= stored_value * (energy - start_energy)

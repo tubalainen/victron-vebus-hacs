@@ -1,5 +1,11 @@
 # ESS Controller for Home Assistant — Design Notes
 
+> [!IMPORTANT]
+> **Notes about one installation, not instructions for yours.** Other hardware, another
+> battery, another country and another grid operator need other values. You act on
+> anything here at your own risk: see
+> [Risks, responsibility and disclaimer](disclaimer.md).
+
 > **Status:** design draft for a new feature of
 > [`victron-vebus-hacs`](https://github.com/tubalainen/victron-vebus-hacs), reviewed
 > once (§14). The integration changes I1–I7 (§5.7) are in 1.1.16; the controller

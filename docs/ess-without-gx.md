@@ -3,6 +3,12 @@
 [← Back to the README](../README.md) · [Documentation index](README.md) ·
 [ESS controller design](ess-controller.md) · [Peak shaving on price](peak-shaving.md)
 
+> [!IMPORTANT]
+> **Notes about one installation, not instructions for yours.** Other hardware, another
+> battery, another country and another grid operator need other values. You act on
+> anything here at your own risk: see
+> [Risks, responsibility and disclaimer](disclaimer.md).
+
 Research note, 2026-12-05. It answers one question: **can the owner's goal be reached
 with the MultiPlus-II, the MK3-USB and Home Assistant, without a GX device or any
 other Victron controller, and how?** Every statement about Victron equipment below

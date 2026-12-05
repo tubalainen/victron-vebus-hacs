@@ -34,9 +34,12 @@ from custom_components.victron_vebus.const import (
     CONF_PS_PRICE_ENTITY,
     CONF_PS_PRICE_MULTIPLIER,
     CONF_PS_SOC_ENTITY,
+    CONF_PS_SOLAR_FORECAST,
+    CONF_PS_SOLAR_POWER_ENTITY,
     CONF_SCAN_INTERVAL,
     DOMAIN,
     PS_NEGATIVE,
+    PS_SOLAR_NONE,
 )
 from custom_components.victron_vebus.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -46,6 +49,7 @@ from custom_components.victron_vebus.peak_shaving.advisor import (
     PROBLEM_NO_SOC,
     AdvisorConfig,
     PeakShavingAdvisor,
+    async_solar_forecast_entries,
 )
 from custom_components.victron_vebus.vebus import RamVar
 
@@ -55,6 +59,7 @@ PREFIX = "victron_ve_bus"
 PRICE = "sensor.nordpool_kwh_se3_sek_3_10_025"
 SOC = "sensor.smartshunt_state_of_charge"
 HOUSE = "sensor.ferroamp_battery_power"
+SOLAR = "sensor.smartsolar_solar_power"
 ACTION = f"sensor.{PREFIX}_price_plan_action"
 TARGET = f"sensor.{PREFIX}_price_plan_target_state_of_charge"
 PLAN_PRICE = f"sensor.{PREFIX}_price_plan_price"
@@ -178,7 +183,7 @@ async def test_charge_when_cheap(hass: HomeAssistant, fake_mk3: FakeMK3) -> None
     assert action.attributes["load_forecast"] == "statistics"
     plan = action.attributes["plan"]
     assert len(plan) >= 23 * 4
-    assert set(plan[0]) == {"start", "price", "action", "soc", "load"}
+    assert set(plan[0]) == {"start", "price", "action", "soc", "load", "solar"}
     assert plan[0]["load"] == 300
     assert plan[0]["action"] == "charge"
     assert plan[0]["price"] == 0.3
@@ -225,6 +230,7 @@ async def test_other_battery_blocks_charging(
             **{
                 **OPTIONS,
                 CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
                 CONF_PS_HOUSE_BATTERY_DISCHARGING: PS_NEGATIVE,
             }
         ),
@@ -254,7 +260,14 @@ async def test_other_battery_does_not_block_a_needed_charge(
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
     advisor = await _setup(
-        hass, _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE})
+        hass,
+        _entry(
+            **{
+                **OPTIONS,
+                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
+            }
+        ),
     )
     action = hass.states.get(ACTION)
     assert action.state == "charge"
@@ -269,22 +282,17 @@ async def test_other_battery_does_not_block_a_needed_charge(
     assert action.state == "hold"
 
 
+@pytest.mark.parametrize("rule", [{CONF_PS_HOUSE_BATTERY_BLOCK: False}, {}])
 async def test_other_battery_rule_is_optional(
-    hass: HomeAssistant, fake_mk3: FakeMK3
+    hass: HomeAssistant, fake_mk3: FakeMK3, rule: dict[str, bool]
 ) -> None:
-    """With the rule off, the other battery's sensor changes nothing."""
+    """With the rule off, or never turned on, the other battery changes nothing."""
     hass.states.async_set(SOC, "10")
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
     advisor = await _setup(
         hass,
-        _entry(
-            **{
-                **OPTIONS,
-                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
-                CONF_PS_HOUSE_BATTERY_BLOCK: False,
-            }
-        ),
+        _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE, **rule}),
     )
     assert advisor.config.house_battery_entity is None
     action = hass.states.get(ACTION)
@@ -299,7 +307,16 @@ async def test_other_battery_positive_sign(
     hass.states.async_set(SOC, "10")
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
-    await _setup(hass, _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE}))
+    await _setup(
+        hass,
+        _entry(
+            **{
+                **OPTIONS,
+                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
+            }
+        ),
+    )
     assert hass.states.get(ACTION).state == "hold"
 
 
@@ -521,6 +538,216 @@ async def test_diagnostics_and_unload(hass: HomeAssistant, fake_mk3: FakeMK3) ->
     assert hass.states.get(ACTION).state == STATE_UNAVAILABLE
 
 
+REAL_SOLAR_SAMPLES = PeakShavingAdvisor._async_solar_samples
+ENERGY_PLATFORMS = (
+    "homeassistant.components.energy.websocket_api.async_get_energy_platforms"
+)
+
+
+def _forecast_entry(hass: HomeAssistant, domain: str) -> MockConfigEntry:
+    """Add the config entry of a solar forecast integration."""
+    entry = MockConfigEntry(domain=domain, title="Storage roof")
+    entry.add_to_hass(hass)
+    hass.config.components.add("energy")
+    return entry
+
+
+def _solar_rows(hass: HomeAssistant) -> dict[datetime, int]:
+    """Return the plan's solar power per slot start."""
+    return {
+        dt_util.parse_datetime(row["start"]): row["solar"]
+        for row in hass.states.get(ACTION).attributes["plan"]
+    }
+
+
+async def test_no_sun_configured(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
+    """Without a forecast and a power sensor the sun counts as nothing."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    advisor = await _setup(
+        hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_FORECAST: PS_SOLAR_NONE})
+    )
+    assert advisor.config.solar_forecast_entry is None
+    assert hass.states.get(ACTION).attributes["solar_forecast"] == "none"
+    assert set(_solar_rows(hass).values()) == {0}
+
+
+async def test_solar_forecast_named_by_end(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Forecast.Solar gives each hour's energy under the hour's end."""
+    hass.states.async_set(SOC, "20")
+    _set_prices(hass, CHEAP_THEN_DEAR)
+    forecast = _forecast_entry(hass, "forecast_solar")
+    first = _hour()
+    wh_hours: dict[str, Any] = {
+        dt_util.as_local(first + timedelta(hours=index)).isoformat(): energy
+        for index, energy in enumerate((0, 400, 800, 800, 800, 800, 0))
+    }
+    wh_hours["not a time"] = 5
+    wh_hours[(first + timedelta(hours=7)).isoformat()] = "no number"
+
+    async def get_forecast(_hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+        assert entry_id == forecast.entry_id
+        return {"wh_hours": wh_hours}
+
+    with patch(ENERGY_PLATFORMS, return_value={"forecast_solar": get_forecast}):
+        advisor = await _setup(
+            hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_FORECAST: forecast.entry_id})
+        )
+        diagnostics = advisor.as_dict()
+    assert hass.states.get(ACTION).attributes["solar_forecast"] == "forecast"
+    solar = _solar_rows(hass)
+    # 400 Wh up to the end of the first hour is 400 W during it.
+    assert solar[first + timedelta(minutes=45)] == 400
+    assert solar[first + timedelta(hours=1)] == 800
+    assert solar[first + timedelta(hours=5)] == 0
+    assert diagnostics["solar_forecast"]["source"] == "forecast"
+    assert (
+        diagnostics["solar_forecast"]["covered_until"]
+        == (first + timedelta(hours=6)).isoformat()
+    )
+    # The planner counted with it.
+    assert advisor.plan is not None
+    assert advisor.plan.slots[4].solar_w == 800
+
+
+async def test_solar_forecast_named_by_start(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Another integration's values are read as starting at their moment."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    forecast = _forecast_entry(hass, "other_solar")
+    first = _hour()
+
+    async def get_forecast(_hass: HomeAssistant, _entry_id: str) -> dict[str, Any]:
+        return {"wh_hours": {(first + timedelta(hours=1)).isoformat(): 400}}
+
+    with patch(ENERGY_PLATFORMS, return_value={"other_solar": get_forecast}):
+        await _setup(
+            hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_FORECAST: forecast.entry_id})
+        )
+    solar = _solar_rows(hass)
+    assert solar[first + timedelta(hours=1, minutes=45)] == 400
+    assert solar[first + timedelta(hours=2)] == 0
+
+
+@pytest.mark.parametrize("case", ["no_energy", "no_entry", "no_platform", "nothing"])
+async def test_solar_forecast_not_available(
+    hass: HomeAssistant, fake_mk3: FakeMK3, case: str
+) -> None:
+    """A forecast that can't be read leaves the plan without sun."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    forecast = _forecast_entry(hass, "forecast_solar")
+    entry_id = forecast.entry_id
+    platforms: dict[str, Any] = {}
+    if case == "no_energy":
+        hass.config.components.remove("energy")
+    elif case == "no_entry":
+        entry_id = "gone"
+    elif case == "nothing":
+
+        async def get_forecast(_hass: HomeAssistant, _entry_id: str) -> None:
+            return None
+
+        platforms = {"forecast_solar": get_forecast}
+    with patch(ENERGY_PLATFORMS, return_value=platforms):
+        advisor = await _setup(
+            hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_FORECAST: entry_id})
+        )
+    assert advisor.solar.source == "none"
+    assert hass.states.get(ACTION).state == "self_consume"
+
+
+async def test_solar_failures_are_not_fatal(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Errors while reading the sun don't stop the plan."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    forecast = _forecast_entry(hass, "forecast_solar")
+    options = {
+        **OPTIONS,
+        CONF_PS_SOLAR_FORECAST: forecast.entry_id,
+        CONF_PS_SOLAR_POWER_ENTITY: SOLAR,
+    }
+    with (
+        patch(ENERGY_PLATFORMS, side_effect=RuntimeError("boom")),
+        patch.object(
+            PeakShavingAdvisor, "_async_solar_samples", side_effect=RuntimeError
+        ),
+    ):
+        advisor = await _setup(hass, _entry(**options))
+    assert advisor.solar.source == "none"
+    assert hass.states.get(ACTION).state == "self_consume"
+
+
+async def test_solar_history(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
+    """The solar charger's average per hour of the day, read once an hour."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    samples = [(hour, 10.0 * hour) for hour in range(24)]
+    with patch.object(
+        PeakShavingAdvisor, "_async_solar_samples", return_value=samples
+    ) as history:
+        advisor = await _setup(
+            hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_POWER_ENTITY: SOLAR})
+        )
+        assert history.await_count == 1
+        await advisor.async_replan()
+        assert history.await_count == 1
+    assert hass.states.get(ACTION).attributes["solar_forecast"] == "history"
+    for start, power in _solar_rows(hass).items():
+        assert power == 10 * dt_util.as_local(start).hour
+    assert advisor.as_dict()["solar_forecast"]["by_hour"][12] == 120
+
+
+async def test_solar_statistics_query(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
+    """The hourly mean of the power sensor, in W."""
+    hass.states.async_set(SOC, "80")
+    _set_prices(hass, DEAR_THEN_CHEAP)
+    advisor = await _setup(
+        hass, _entry(**{**OPTIONS, CONF_PS_SOLAR_POWER_ENTITY: SOLAR})
+    )
+    query = REAL_SOLAR_SAMPLES
+    now = dt_util.utcnow()
+    # Without the recorder there is nothing to ask.
+    assert await query(advisor, now) == []
+
+    hass.config.components.add("recorder")
+    start = _hour() - timedelta(hours=5)
+    rows = [
+        {"start": (start + timedelta(hours=index)).timestamp(), "mean": mean}
+        for index, mean in enumerate((120.0, 480.5, None))
+    ]
+    with (
+        patch("homeassistant.components.recorder.get_instance", return_value=hass),
+        patch(
+            "homeassistant.components.recorder.statistics.statistics_during_period",
+            return_value={SOLAR: rows},
+        ) as statistics,
+    ):
+        samples = await query(advisor, now)
+    arguments = statistics.call_args.args
+    assert arguments[1] == now - timedelta(days=7)
+    assert arguments[2:] == (now, {SOLAR}, "hour", {"power": "W"}, {"mean"})
+    assert samples == [
+        (dt_util.as_local(start).hour, 120.0),
+        (dt_util.as_local(start + timedelta(hours=1)).hour, 480.5),
+    ]
+
+
+async def test_solar_forecast_entries(hass: HomeAssistant) -> None:
+    """The entries offered are those of the integrations with a solar forecast."""
+    assert await async_solar_forecast_entries(hass) == []
+    forecast = _forecast_entry(hass, "forecast_solar")
+    MockConfigEntry(domain="something_else").add_to_hass(hass)
+    with patch(ENERGY_PLATFORMS, return_value={"forecast_solar": None}):
+        assert await async_solar_forecast_entries(hass) == [forecast]
+
+
 def test_options_that_are_not_enough() -> None:
     """The advice needs the price, the state of charge, capacity and cost."""
     assert AdvisorConfig.from_options({}) is None
@@ -576,6 +803,7 @@ FORM: dict[str, Any] = {
     CONF_PS_MAX_GRID_CHARGE: 500,
     CONF_PS_HOUSE_BATTERY_BLOCK: True,
     CONF_PS_HOUSE_BATTERY_DISCHARGING: "positive",
+    CONF_PS_SOLAR_FORECAST: PS_SOLAR_NONE,
 }
 
 
@@ -638,6 +866,55 @@ async def test_options_flow(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
     assert entry.options == {CONF_SCAN_INTERVAL: 30, **FORM}
     assert entry.runtime_data.advisor is not None
     assert hass.states.get(ACTION).state == "self_consume"
+
+    # A solar forecast integration is offered, and can be chosen with the
+    # solar charger's power sensor.
+    forecast = _forecast_entry(hass, "forecast_solar")
+    with patch(ENERGY_PLATFORMS, return_value={"forecast_solar": None}):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "peak_shaving"}
+        )
+        choices = result["data_schema"].schema[CONF_PS_SOLAR_FORECAST].config["options"]
+        assert choices == [
+            {"value": PS_SOLAR_NONE, "label": "None"},
+            {"value": forecast.entry_id, "label": "Storage roof (forecast_solar)"},
+        ]
+        with_sun = {
+            **FORM,
+            CONF_PS_SOLAR_FORECAST: forecast.entry_id,
+            CONF_PS_SOLAR_POWER_ENTITY: SOLAR,
+        }
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], with_sun
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    config = entry.runtime_data.advisor.config
+    assert config.solar_forecast_entry == forecast.entry_id
+    assert config.solar_power_entity == SOLAR
+
+    # The form shows the chosen forecast while its integration is there, and
+    # "None" once it is gone.
+    def suggested(result: dict[str, Any]) -> Any:
+        for key in result["data_schema"].schema:
+            if key == CONF_PS_SOLAR_FORECAST:
+                return key.description["suggested_value"]
+        return None
+
+    with patch(ENERGY_PLATFORMS, return_value={"forecast_solar": None}):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "peak_shaving"}
+        )
+        assert suggested(result) == forecast.entry_id
+        hass.config_entries.options.async_abort(result["flow_id"])
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "peak_shaving"}
+    )
+    assert suggested(result) == PS_SOLAR_NONE
+    hass.config_entries.options.async_abort(result["flow_id"])
 
     # Turning it off keeps the values and removes the advice.
     flow_id = await _open_step(hass, entry)

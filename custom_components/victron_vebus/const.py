@@ -115,12 +115,18 @@ CONF_PS_MIN_SOC: Final = "ps_min_soc"
 CONF_PS_CHARGE_MAX_SOC: Final = "ps_charge_max_soc"
 CONF_PS_ALLOW_GRID_CHARGE: Final = "ps_allow_grid_charge"
 CONF_PS_MAX_GRID_CHARGE: Final = "ps_max_grid_charge"
-# Another battery on the same grid connection (the house's). Optional rule:
+# Another battery on the same grid connection (the house's). Optional rule,
+# off unless turned on:
 # the Multi's battery is not charged from the grid while that one discharges,
 # unless it has to be (below the minimum state of charge).
 CONF_PS_HOUSE_BATTERY_BLOCK: Final = "ps_house_battery_block"
 CONF_PS_HOUSE_BATTERY_ENTITY: Final = "ps_house_battery_entity"
 CONF_PS_HOUSE_BATTERY_DISCHARGING: Final = "ps_house_battery_discharging"
+# The sun: a solar forecast integration (a config entry id, or PS_SOLAR_NONE)
+# and the solar charger's power sensor, both optional.
+CONF_PS_SOLAR_FORECAST: Final = "ps_solar_forecast"
+CONF_PS_SOLAR_POWER_ENTITY: Final = "ps_solar_power_entity"
+PS_SOLAR_NONE: Final = "none"
 PS_POSITIVE: Final = "positive"
 PS_NEGATIVE: Final = "negative"
 PS_OPTION_PREFIX: Final = "ps_"
@@ -133,5 +139,11 @@ DEFAULT_PS_MAX_GRID_CHARGE: Final = 500
 PS_HOUSE_BATTERY_THRESHOLD: Final = 50
 # The load forecast is the average per hour of the day over this many days.
 PS_LOAD_HISTORY_DAYS: Final = 14
+# The solar charger's power per hour of the day is averaged over this many
+# days: short, because the sun's hours move with the season.
+PS_SOLAR_HISTORY_DAYS: Final = 7
+# Integrations whose solar forecast names each period by its end. Others are
+# read as naming it by its start.
+PS_SOLAR_KEYED_BY_END: Final = frozenset({"forecast_solar"})
 # The plan is made again when the state of charge has moved this far (%).
 PS_REPLAN_SOC_CHANGE: Final = 2.0

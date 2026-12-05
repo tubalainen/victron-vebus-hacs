@@ -1,5 +1,11 @@
 # The grid code for ESS in Sweden — research
 
+> [!IMPORTANT]
+> **Notes about one installation, not instructions for yours.** Other hardware, another
+> battery, another country and another grid operator need other values. You act on
+> anything here at your own risk: see
+> [Risks, responsibility and disclaimer](disclaimer.md).
+
 > **Status:** research, read on 2026-12-05. Nothing here is implemented, and the
 > integration can't read or write the grid code (it isn't reachable over the MK3).
 > Every statement names its source. Statements by forum users are marked as such and

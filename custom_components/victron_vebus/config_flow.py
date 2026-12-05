@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 import logging
 import os
 import stat
@@ -26,6 +27,7 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -70,6 +72,8 @@ from .const import (
     CONF_PS_PRICE_ENTITY,
     CONF_PS_PRICE_MULTIPLIER,
     CONF_PS_SOC_ENTITY,
+    CONF_PS_SOLAR_FORECAST,
+    CONF_PS_SOLAR_POWER_ENTITY,
     CONF_SCAN_INTERVAL,
     CONF_USAGE,
     DEFAULT_ADDRESS,
@@ -86,10 +90,12 @@ from .const import (
     PS_NEGATIVE,
     PS_OPTION_PREFIX,
     PS_POSITIVE,
+    PS_SOLAR_NONE,
     USAGE_CONTROL,
     USAGE_MONITOR,
 )
 from .coordinator import VeBusCoordinator
+from .peak_shaving.advisor import async_solar_forecast_entries
 from .vebus import (
     Mode,
     Setting,
@@ -559,11 +565,19 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
                     if not key.startswith(PS_OPTION_PREFIX)
                 }
                 return self.async_create_entry(data={**options, **user_input})
+        solar_entries = await async_solar_forecast_entries(self.hass)
+        suggested = dict(
+            user_input if user_input is not None else self.config_entry.options
+        )
+        if suggested.get(CONF_PS_SOLAR_FORECAST) not in {
+            entry.entry_id for entry in solar_entries
+        }:
+            # Not chosen, or the forecast's integration is gone.
+            suggested[CONF_PS_SOLAR_FORECAST] = PS_SOLAR_NONE
         return self.async_show_form(
             step_id="peak_shaving",
             data_schema=self.add_suggested_values_to_schema(
-                _peak_shaving_schema(),
-                user_input if user_input is not None else self.config_entry.options,
+                _peak_shaving_schema(solar_entries), suggested
             ),
             errors=errors,
         )
@@ -888,7 +902,12 @@ def _number(
     return NumberSelector(config)
 
 
-def _peak_shaving_schema() -> vol.Schema:
+def _peak_shaving_schema(solar_entries: Sequence[ConfigEntry] = ()) -> vol.Schema:
+    solar_options = [SelectOptionDict(value=PS_SOLAR_NONE, label="None")]
+    solar_options.extend(
+        SelectOptionDict(value=entry.entry_id, label=f"{entry.title} ({entry.domain})")
+        for entry in solar_entries
+    )
     return vol.Schema(
         {
             vol.Required(CONF_PS_ENABLED, default=False): BooleanSelector(),
@@ -915,7 +934,7 @@ def _peak_shaving_schema() -> vol.Schema:
             vol.Required(
                 CONF_PS_MAX_GRID_CHARGE, default=DEFAULT_PS_MAX_GRID_CHARGE
             ): _number(0, 10000, "W", 10),
-            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=True): BooleanSelector(),
+            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=False): BooleanSelector(),
             vol.Optional(CONF_PS_HOUSE_BATTERY_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="power")
             ),
@@ -927,6 +946,16 @@ def _peak_shaving_schema() -> vol.Schema:
                     translation_key="ps_house_battery_discharging",
                     mode=SelectSelectorMode.DROPDOWN,
                 )
+            ),
+            vol.Required(CONF_PS_SOLAR_FORECAST, default=PS_SOLAR_NONE): SelectSelector(
+                SelectSelectorConfig(
+                    options=solar_options,
+                    translation_key="ps_solar_forecast",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_PS_SOLAR_POWER_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
             ),
         }
     )

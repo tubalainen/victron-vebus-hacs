@@ -164,14 +164,14 @@
       },
       "enable_experimental": {
         "title": "Enable an experimental function",
-        "description": "Battery operational limits and ESS external control have only been tested against a simulator, not on a real Multi.\n\n- **Battery limits:** once the Multi has received them, it **stops charging AND inverting** if they don't arrive for 5 minutes, until it is restarted. A wrong charge voltage can overcharge the battery. Lithium batteries with a BMS only, never lead.\n- **ESS control:** a wrong sign turns import into export. If Home Assistant crashes, the last setpoint may stay in effect until the ESS assistant's own timeout.\n\nUse them only if you understand these risks and can supervise the system.",
+        "description": "Battery operational limits and ESS external control have only been tested against a simulator, not on a real Multi.\n\n- **Battery limits:** once the Multi has received them, it **stops charging AND inverting** if they don't arrive for 5 minutes, until it is restarted. A wrong charge voltage can overcharge the battery. Lithium batteries with a BMS only, never lead.\n- **ESS control:** a wrong sign turns import into export. If Home Assistant crashes, the last setpoint may stay in effect until the ESS assistant's own timeout. A negative setpoint exports to the grid.\n- **ESS and the grid:** an inverter that runs in parallel with the grid needs the right grid code and loss-of-mains settings in the Multi, and in most countries the grid operator's approval. The integration can't set or check any of that. That is your responsibility.\n\nBoth are **optional** and off unless you turn them on here. Use them only if you understand these risks and can supervise the system.\n\n**Disclaimer:** this is an unofficial community integration, not made, endorsed or supported by Victron Energy, provided as is without any warranty. The authors and contributors take **no responsibility whatsoever** for any damage, injury or other loss, or for whether your installation follows the rules of your country and your grid operator. You use it entirely at your own risk.",
         "data": {
-          "acknowledge": "I understand the risks"
+          "acknowledge": "I understand the risks and accept full responsibility"
         }
       },
       "peak_shaving": {
         "title": "Peak shaving on price",
-        "description": "Optional. Makes a plan from the prices of a Nord Pool sensor: when the battery would be charged from the grid, held, or carry the loads. **Advice only: nothing is sent to the Multi.** The plan is shown by the *Price plan* sensors. Turn it on with the first field; the values below are kept while it is off.\n\nAll amounts are in the currency and unit of the price sensor (for example SEK/kWh or Öre/kWh).",
+        "description": "Optional. Makes a plan from the prices of a Nord Pool sensor: when the battery would be charged from the grid, held, or carry the loads. **Advice only: nothing is sent to the Multi.** The plan is shown by the *Price plan* sensors. Turn it on with the first field; the values below are kept while it is off.\n\nAll amounts are in the currency and unit of the price sensor (for example SEK/kWh or Öre/kWh).\n\nThe plan and its saving are estimates from forecasts and assumptions, not a promise of any result. What you do with them is your own decision; the authors take no responsibility for it.",
         "data": {
           "ps_enabled": "Enable the price plan",
           "ps_price_entity": "Price sensor",
@@ -187,7 +187,9 @@
           "ps_max_grid_charge": "Grid charging power",
           "ps_house_battery_block": "No grid charging while the other battery discharges",
           "ps_house_battery_entity": "Other battery's power",
-          "ps_house_battery_discharging": "The other battery discharges when its power is"
+          "ps_house_battery_discharging": "The other battery discharges when its power is",
+          "ps_solar_forecast": "Solar forecast",
+          "ps_solar_power_entity": "Solar charger's power"
         },
         "data_description": {
           "ps_enabled": "Off: no plan is made and the Price plan sensors are not created.",
@@ -202,9 +204,11 @@
           "ps_charge_max_soc": "Grid charging stops here.",
           "ps_allow_grid_charge": "Off: the plan only decides when the battery may discharge.",
           "ps_max_grid_charge": "AC power used for charging in the plan.",
-          "ps_house_battery_block": "Optional rule for a second battery on the same grid connection, for example the house's. On: while that battery discharges, a planned grid charge is shown as hold, so energy isn't moved from one battery to the other. Not applied below the minimum state of charge, when this battery has to be charged. Needs the power sensor below.",
+          "ps_house_battery_block": "Optional rule, off unless you turn it on, for a second battery on the same grid connection, for example the house's. On: while that battery discharges, a planned grid charge is shown as hold, so energy isn't moved from one battery to the other. Not applied below the minimum state of charge, when this battery has to be charged. Needs the power sensor below.",
           "ps_house_battery_entity": "The power sensor of the other battery. Leave empty if there is none.",
-          "ps_house_battery_discharging": "Check the sign in your installation: look at the sensor while that battery discharges."
+          "ps_house_battery_discharging": "Check the sign in your installation: look at the sensor while that battery discharges.",
+          "ps_solar_forecast": "Optional. A solar forecast integration set up for the panels on this battery's solar charger, for example Forecast.Solar. The list holds the integrations that give the Energy dashboard its solar forecast. With it the plan counts on the sun: it doesn't charge from the grid what the sun will deliver.",
+          "ps_solar_power_entity": "Optional. The power sensor of the solar charger (W or kW). Its average per hour of the day over the last 7 days is used where there is no forecast. It shows what the charger delivered, which is less than the sun offered while the battery was full."
         }
       }
     },
@@ -579,6 +583,14 @@
             "state": {
               "statistics": "Statistics",
               "present_power": "Present power",
+              "none": "None"
+            }
+          },
+          "solar_forecast": {
+            "name": "Solar forecast",
+            "state": {
+              "forecast": "Forecast",
+              "history": "History",
               "none": "None"
             }
           },
@@ -1161,6 +1173,11 @@
       "options": {
         "positive": "Positive",
         "negative": "Negative"
+      }
+    },
+    "ps_solar_forecast": {
+      "options": {
+        "none": "None"
       }
     }
   }

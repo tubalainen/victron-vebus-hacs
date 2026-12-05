@@ -199,6 +199,43 @@ def test_sun_carries_the_loads_before_the_battery() -> None:
     assert with_sun.slots[-1].soc > 50
 
 
+def _day(prices: list[float], sun: tuple[int, int] | None) -> list[SlotInput]:
+    """Slots of a day with 300 W of loads and 800 W of sun between two hours."""
+    return [
+        SlotInput(
+            START + timedelta(minutes=15 * index),
+            0.25,
+            price,
+            300,
+            800 if sun is not None and sun[0] <= index // 4 < sun[1] else 0,
+        )
+        for index, price in enumerate(prices)
+    ]
+
+
+def test_sun_ahead_replaces_grid_charging() -> None:
+    """What the sun will deliver isn't bought at night, however cheap."""
+    prices = _hourly([0.3] * 6 + [2.5] * 18)
+    without = make_plan(_day(prices, None), 20, CONFIG)
+    with_sun = make_plan(_day(prices, (6, 14)), 20, CONFIG)
+    assert _charged(without) > 2
+    assert _charged(with_sun) == 0
+    assert with_sun.cost < without.cost
+    assert [slot.solar_w for slot in with_sun.slots[20:28]] == [0] * 4 + [800] * 4
+    assert all(slot.solar_w == 0 for slot in without.slots)
+
+
+def test_flat_price_with_sun_ahead_uses_the_battery() -> None:
+    """At a flat price the battery is used when the sun will refill it for free."""
+    prices = [1.0] * 96
+    without = make_plan(_day(prices, None), 60, CONFIG)
+    with_sun = make_plan(_day(prices, (8, 16)), 60, CONFIG)
+    assert _discharged(without) == 0
+    assert _discharged(with_sun) > 1
+    assert _charged(with_sun) == 0
+    assert with_sun.slots[-1].soc == pytest.approx(100)
+
+
 def test_short_first_slot() -> None:
     """The rest of the present slot is planned with its real length."""
     slots = _slots([2.5] * 8)

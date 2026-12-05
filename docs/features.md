@@ -19,9 +19,12 @@
   - AC input and output power.
   - Battery voltage, current and power; charger and inverter DC current; battery ripple.
   - State of charge, when the built-in battery monitor is configured.
-- **Price plan (advice only, since 1.1.17).** From the prices of a Nord Pool sensor
+- **Price plan (advice only, since 1.1.17; optional and off by default).** From the
+  prices of a Nord Pool sensor
   and the battery's state of charge: when the battery would charge from the grid,
   hold, or carry the loads, with the estimated saving. Nothing is sent to the Multi.
+  Since 1.1.18 the plan can count on the sun: a solar forecast integration, and the
+  solar charger's own history.
   See [Peak shaving on price](peak-shaving.md#11-phase-0-as-built).
 - **Energy** for the Home Assistant Energy dashboard: energy taken from and fed into
   the grid, energy delivered to the loads, and battery energy charged and discharged
@@ -65,8 +68,11 @@
 - **Controls** (only with *Monitor and control*), all usable from the device page,
   dashboards, automations and scripts. See [Controlling the Multi](controls.md).
   - **Routine controls:** the remote AC input current limit, charge current limit,
-    configured AC input limit(s), force absorption or float, solar & wind priority, and
-    ESS external control (grid setpoint per phase, disable charge / feed-in).
+    configured AC input limit(s), force absorption or float, solar & wind priority.
+  - **ESS external control** (grid setpoint per phase, disable charge / feed-in):
+    optional, experimental and off by default, behind an option that asks you to
+    confirm the risks. Read
+    [ESS: read this first](ess-and-bms.md#ess-read-this-first).
   - **Critical controls**, behind the *Allow critical changes* lock: mode, stop grid charging (passthru),
     absorption and float voltage, PowerAssist, weak AC input, UPS function,
     equalisation, restart and *Save settings permanently*.
