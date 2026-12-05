@@ -56,9 +56,77 @@ ACE balances the phases as usual.
 | Inverter/charger | MultiPlus-II 24/3000/70-32 | VE.Bus, MK3-USB, ESS assistant required, single phase |
 | Solar charger | SmartSolar MPPT 100/30 | DC-coupled, max 30 A at 24 V. Read over **Bluetooth** with Home Assistant's built-in **Victron BLE** integration (Instant Readout). Read-only. |
 | Battery monitor | SmartShunt | The SoC source. Read over **Bluetooth** with the built-in **Victron BLE** integration (Instant Readout). Read-only. |
-| Battery | Humsienk 24 V 200 Ah Plus LiFePO4 (8s, 25.6 V nominal) | Internal 250 A BMS, **no communication** (no CAN/RS485), charge temperature 0–55 °C |
+| Battery | Humsienk ORIGIN 24 V 200 Ah Plus LiFePO4 (8s, 25.6 V nominal, 5120 Wh) | Internal 250 A BMS, **no communication** (no CAN/RS485), charge temperature 0–55 °C. The maker's data is in §3.1. |
 | Interface | MK3-USB | Used by `victron_vebus` |
 | House system | Ferroamp EnergyHub + battery + 3 PV strings + EnergyMeter | ACE phase balancing, exports surplus. **All sensors already in Home Assistant.** |
+
+### 3.1 Battery: the maker's data
+
+Humsienk ORIGIN 24 V 200 Ah Plus LiFePO4 (250 A BMS), maker's part name
+HS24V200AH250PLUS. The values come from the maker's datasheet (V1.0, 2025-12-29) and
+the *24V Batteries Series User Manual* (§15). The manual covers the whole 24 V series;
+this battery is its column "24V200Ah Plus", not "24V200Ah Plus V1", which has a
+different case. The maker states that the datasheet values are averages, not
+minimums. Nothing here has been measured on this battery.
+
+**Ratings (datasheet unless noted)**
+
+| Item | Value |
+|---|---|
+| Nominal voltage / capacity / energy | 25.6 V / 200 Ah / 5120 Wh |
+| Charge | CC/CV at **28.8 V ±0.2 V**; 40 A recommended, 250 A max continuous |
+| Discharge | 100 A recommended, 250 A max continuous, cut-off voltage 20 V |
+| Efficiency | Charge 100 % at 0.2C, discharge 96–99 % at 0.5C |
+| Cycle life | 6000 cycles at 80 % DOD |
+| Self-discharge | ≤ 3 % per month |
+| Temperature | Charge 0–55 °C, discharge −20–60 °C, storage 0–45 °C |
+| Terminals | M8 |
+| Case | ABS, IP65, 635 × 244 × 218 mm, 46.15 kg ±3 % |
+| Series / parallel | At most 2 in series and 4 in parallel, identical batteries bought within a month (manual) |
+| Shipped at | 25.6–29.2 V, 60 % capacity (manual) |
+| Warranty | 5 years, after registration (manual) |
+
+**BMS protection (manual; pack-level values, the same for the whole 24 V series)**
+
+| Protection | Trips at | Releases at |
+|---|---|---|
+| Over-charge voltage | 29.2 V ±0.2 V | 29.2 V ±0.2 V (as printed) |
+| Over-discharge voltage | 20 V ±0.24 V | 21.6 V ±0.2 V |
+| Charging, high temperature | 55 °C ±5 °C | 50 °C ±5 °C |
+| Charging, low temperature | 0 °C ±5 °C | 2 °C ±5 °C |
+| Discharging, high temperature | 60 °C ±5 °C | 55 °C ±5 °C |
+| Discharging, low temperature | −20 °C ±5 °C | −15 °C ±5 °C |
+| Short circuit | Supported | Release condition: "cut load" |
+
+The datasheet also lists over-current protection, but neither document gives a trip
+level or delay for it.
+
+**Curves (datasheet, 25 °C unless noted; read off the graphs, so approximate)**
+
+- Discharge at 0.1C (20 A): about 26 V for most of the discharge, about 25.4 V with
+  some 15 % left, then steeply down to 20 V after 10 h. Higher rates run lower: the
+  1C curve lies around 25 V and ends after 1 h.
+- Capacity at 0.5C by temperature: about 200 Ah at 20 °C and above, 193 Ah at 10 °C,
+  182 Ah at 0 °C and 155 Ah at −10 °C.
+- Charging at 0.2C (40 A) from empty takes about 5 h: SoC rises linearly to about
+  90 % in 3.3 h and then tapers. At 0.5C the constant-voltage phase starts at about
+  87 % and the current falls to about 2 A.
+- Cycles at 1C until 160 Ah (80 %) remain: about 5000 at 100 % DOD, 6000 at 80 % and
+  15 000 at 60 %.
+- Remaining capacity after 12 months of storage: about 193 Ah at 10 °C, 184 Ah at
+  25 °C and 179 Ah at 30 °C.
+
+**What the two documents leave open**
+
+- **Charge voltage.** The datasheet says 28.8 V ±0.2 V. The manual says 29.2 V ±0.2 V
+  as the "standard charging voltage" for every 24 V model, which is the same figure
+  as its own over-charge protection level. This design goes by the model-specific
+  datasheet and never by the manual's 29.2 V: the baseline rule allows 28.0–28.6 V
+  (§9.3), which reaches the lower end of the datasheet's range.
+- **Storage temperature.** The datasheet says 0–45 °C, the manual 0–60 °C.
+- **Not stated at all:** the per-cell protection thresholds, the over-current trip
+  level and delay, the peak (short-time) discharge current (§12), and the balancing
+  start voltage and current.
 
 ## 4. How ESS works, and what `victron_vebus` already provides
 
@@ -587,8 +655,8 @@ confirmed on this Multi without one (§12).
 | # | Scenario | The Multi | The controller | Level |
 |---|---|---|---|---|
 | B1 | Low battery voltage with the grid present | The ESS assistant has its own protection level (*sustain*, about 25 V for 24 V LiFePO4). Below it, the Multi stops discharging and slow-charges from the grid, independently of Home Assistant **(verify the level)**. | Should have gone to `HOLD` long before. If B1 happens in `NORMAL`, raise a warning: SoC and voltage disagree. | NORMAL (warning) |
-| B2 | The BMS cuts **discharge** (low cell voltage) | The DC side disappears. The Multi alarms and switches off or restarts. With the grid present it may go to passthru, but don't rely on it. | `HANDBACK`, critical repair issue | HANDBACK |
-| B3 | The BMS cuts **charge** (high voltage or cold) | The chargers keep pushing into a disconnected battery. Voltage spikes; the MPPT and Multi may alarm. | Shouldn't happen with the charge voltages in §11. On a detected voltage spike: charge block by setpoint (§7.10), repair issue. | SAFE_HOLD |
+| B2 | The BMS cuts **discharge** (low voltage: 20 V ±0.24 V at pack level, released at 21.6 V ±0.2 V, §3.1) | The DC side disappears. The Multi alarms and switches off or restarts. With the grid present it may go to passthru, but don't rely on it. | `HANDBACK`, critical repair issue | HANDBACK |
+| B3 | The BMS cuts **charge** (high voltage, 29.2 V ±0.2 V, or cold, 0 °C ±5 °C, §3.1) | The chargers keep pushing into a disconnected battery. Voltage spikes; the MPPT and Multi may alarm. | Shouldn't happen with the charge voltages in §11. On a detected voltage spike: charge block by setpoint (§7.10), repair issue. | SAFE_HOLD |
 | B4 | Battery below about 5 °C | The MPPT stops charging (VE.Smart Networking with the temperature sensor). The Multi still charges if the setpoint asks for it. | Charge block by setpoint below about 5 °C (§7.10, §8). **Not** `ess_disable_charge`. | NORMAL |
 | B5 | Battery temperature sensor stale | No change in the Multi | Treated as "too cold": charge block by setpoint (§7.10, §8) | DEGRADED |
 
@@ -675,8 +743,8 @@ charging. The Multi stays in normal ESS operation, so the UPS function is unaffe
 | G3 grid returns | No interruption: the Multi synchronises before closing the relay | — |
 | G2 long outage, battery empty | AC-out off at the DC low shutdown, back when the grid returns | Unavoidable. Alarm early on low SoC during an outage. |
 | N10/N11 overload | The Multi switches off and restarts: AC-out off for a few seconds | Size the load and the AC input current limit |
-| B2 BMS cuts discharge | DC lost: the Multi switches off | The Multi's DC low shutdown (22.4 V) and the ESS assistant's sustain level lie above the BMS's 20 V, so the BMS should never trip first. **Peak current:** the Multi's 5.5 kW peak means about 250 A DC, close to the BMS's rating. Unlikely with IT loads, but the BMS's peak trip current is unknown (§12). |
-| B3 BMS cuts charge | Voltage spike, possible high DC voltage alarm and shutdown | Charge voltages (28.4 V) well below the BMS limits |
+| B2 BMS cuts discharge | DC lost: the Multi switches off | The Multi's DC low shutdown (22.4 V) and the ESS assistant's sustain level lie above the BMS's 20 V ±0.24 V (§3.1), so the BMS should never trip first. If it does, it releases only at 21.6 V ±0.2 V. **Peak current:** the Multi's 5.5 kW peak means about 250 A DC, close to the BMS's 250 A continuous rating. Unlikely with IT loads, but the BMS's peak trip current is unknown: the maker's documents don't state it (§12). |
+| B3 BMS cuts charge | Voltage spike, possible high DC voltage alarm and shutdown | The absorption voltage is capped at 28.6 V (§9.3), at least 0.4 V below the lowest point of the BMS's over-charge protection, 29.2 V ±0.2 V (§3.1). The maker gives pack-level values only, so a badly unbalanced pack could trip earlier. |
 | Commissioning (§9) | Installing the ESS assistant, changing the grid code, firmware updates and sometimes *Send settings* in VE.Configure restart the Multi | One-off. Do it in a planned maintenance window with the IT loads prepared. |
 
 ## 8. Replacing DVCC (charge current)
@@ -712,7 +780,8 @@ How charging is limited without DVCC:
    without the sensor and VE.Smart Networking the MPPT would charge a frozen battery
    and only the BMS would remain. A stale temperature sensor counts as "too cold" (charging disabled),
    following principle 1. As the last line, the battery's BMS has its own
-   low-temperature charge protection.
+   low-temperature charge protection, at 0 °C ±5 °C (§3.1). With that tolerance it
+   may not act until −5 °C, so it is no substitute for the 5 °C limits above.
 4. **Monitoring only:** the MPPT's state (bulk/absorption/float, errors) and PV power
    are read for diagnostics and plausibility. A MPPT error raises a repair issue but
    doesn't change the controller's level, since the Multi and the battery keep working
@@ -875,9 +944,10 @@ Then:
 
 ## 11. Settings baseline
 
-Values from Victron documentation unless noted. The battery maker states only a charge
-voltage of 28.8 V ±0.2 V, 40 A recommended and 250 A max charge current, and a 20 V
-discharge cut-off.
+Values from Victron documentation unless noted. The battery maker's data is in §3.1:
+a charge voltage of 28.8 V ±0.2 V, 40 A recommended and 250 A max charge current, a
+20 V discharge cut-off, and BMS protection at 29.2 V ±0.2 V (over-charge), 20 V
+±0.24 V (over-discharge) and 0 °C ±5 °C (charging in the cold).
 
 ### 11.1 MultiPlus-II (VE.Configure)
 
@@ -964,11 +1034,12 @@ temperature sensor, temperature coefficient 0.5 %/°C. VE.Smart Networking on.
 - Which Ferroamp entity is the best export signal (EnergyMeter total power or per
   phase), its sign convention and update rate.
 - The right voltage limits for profile D on this battery under typical loads (needs a
-  discharge log).
+  discharge log; the datasheet curves in §3.1 are for 25 °C and fixed rates).
 - What the grid operator requires when a second grid-parallel inverter is added to an
   installation that already has Ferroamp.
 - The battery BMS's peak (short-time) discharge trip current, compared with the
-  Multi's peak of about 250 A DC (§7.10).
+  Multi's peak of about 250 A DC (§7.10). Neither the datasheet nor the manual states
+  it (§3.1), so it has to be asked of the maker.
 - Which settings the integration can actually read on this Multi's firmware, for the
   baseline check (§9.3).
 
@@ -1056,4 +1127,6 @@ tests can be built in parallel with H1.
 - Home Assistant: [State objects (`last_reported`, `last_changed`, `last_updated`)](https://www.home-assistant.io/docs/configuration/state_object/)
 - Community: [pv-baxi/esp32ess](https://github.com/pv-baxi/esp32ess) (ESS control without a GX device from an ESP32)
 - Community: [Setting the setpoint over MK3-USB (Victron Community)](https://community.victronenergy.com/questions/154743/configuring-setpoint-on-multiplus-ii-via-mk3-usb.html)
-- Battery: [Humsienk 24 V 200 Ah Plus](https://eu.humsienk.com/sv/products/24v-200ah-plus-lifepo4-battery-250bms?variant=52527306047767)
+- Battery: [Humsienk ORIGIN 24 V 200 Ah Plus (250 A BMS)](https://eu.humsienk.com/sv/products/24v-200ah-plus-lifepo4-battery-250bms?variant=52527306047767)
+- Battery: [Humsienk datasheet HS24V200AH250PLUS, V1.0, 2025-12-29](https://cdn.shopify.com/s/files/1/0929/0894/5687/files/HS24V200AH250PLUS_-V1.0-2025.12.29.pdf?v=1791205283)
+- Battery: [Humsienk 24V Batteries Series User Manual](https://cdn.shopify.com/s/files/1/0929/0894/5687/files/24V_Batteries_Series_User_Manual.pdf?v=1776238564)
