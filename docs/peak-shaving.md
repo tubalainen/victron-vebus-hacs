@@ -270,9 +270,10 @@ Still open:
 - The typical load on AC-out over a day: the load forecast of phase 0 shows it.
 - The efficiency of the Multi's charger and of the whole trip at these powers: no
   Victron figure found; measured in phase 1.
-- Which grid code the grid operator requires for an ESS without export. The invoice
-  doesn't say; the operator has to be asked ([ESS without a GX device
-  §8](ess-without-gx.md#8-before-the-ess-assistant-is-installed)).
+- Which grid code the grid operator accepts for an ESS without export. The invoice
+  doesn't say (its `Områdes-id` is the settlement area, not a grid code); the operator
+  has to be asked. What was found, and the questions: [The grid code for ESS in
+  Sweden](grid-code-sweden.md).
 
 ## 11. Phase 0 as built
 
