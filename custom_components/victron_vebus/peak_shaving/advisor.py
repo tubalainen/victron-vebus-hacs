@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -44,6 +45,8 @@ from ..const import (
     CONF_PS_PRICE_ENTITY,
     CONF_PS_PRICE_MULTIPLIER,
     CONF_PS_SOC_ENTITY,
+    CONF_PS_SOLAR_FORECAST,
+    CONF_PS_SOLAR_POWER_ENTITY,
     DEFAULT_PS_CHARGE_MAX_SOC,
     DEFAULT_PS_EFFICIENCY,
     DEFAULT_PS_MAX_GRID_CHARGE,
@@ -54,6 +57,9 @@ from ..const import (
     PS_NEGATIVE,
     PS_POSITIVE,
     PS_REPLAN_SOC_CHANGE,
+    PS_SOLAR_HISTORY_DAYS,
+    PS_SOLAR_KEYED_BY_END,
+    PS_SOLAR_NONE,
 )
 from ..vebus import RamVar
 from .forecast import LoadForecast, load_forecast
@@ -67,6 +73,7 @@ from .prices import (
     horizon,
     price_slots,
 )
+from .solar import SolarForecast, solar_forecast
 
 if TYPE_CHECKING:
     from ..coordinator import VeBusCoordinator
@@ -97,6 +104,10 @@ class AdvisorConfig:
     house_battery_entity: str | None
     # +1 when that battery discharges at positive power, -1 at negative.
     house_battery_sign: int
+    # The sun, both optional: the config entry of a solar forecast
+    # integration, and the solar charger's power sensor for its history.
+    solar_forecast_entry: str | None = None
+    solar_power_entity: str | None = None
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> AdvisorConfig | None:
@@ -133,6 +144,9 @@ class AdvisorConfig:
         house_battery = None
         if options.get(CONF_PS_HOUSE_BATTERY_BLOCK, True):
             house_battery = options.get(CONF_PS_HOUSE_BATTERY_ENTITY) or None
+        solar_entry = options.get(CONF_PS_SOLAR_FORECAST) or None
+        if solar_entry == PS_SOLAR_NONE:
+            solar_entry = None
         return cls(
             price_entity=price_entity,
             soc_entity=soc_entity,
@@ -141,6 +155,8 @@ class AdvisorConfig:
             plan=plan,
             house_battery_entity=house_battery,
             house_battery_sign=-1 if discharging == PS_NEGATIVE else 1,
+            solar_forecast_entry=solar_entry,
+            solar_power_entity=options.get(CONF_PS_SOLAR_POWER_ENTITY) or None,
         )
 
 
@@ -153,6 +169,25 @@ def _float_state(hass: HomeAssistant, entity_id: str) -> float | None:
         return float(state.state)
     except ValueError:
         return None
+
+
+async def async_solar_forecast_entries(hass: HomeAssistant) -> list[ConfigEntry]:
+    """Return the config entries that can give a solar forecast.
+
+    They are the entries of the integrations that give the Energy dashboard
+    its solar forecast.
+    """
+    if "energy" not in hass.config.components:
+        return []
+    # Imported here: the energy integration is optional.
+    from homeassistant.components.energy.websocket_api import (  # noqa: PLC0415
+        async_get_energy_platforms,
+    )
+
+    entries: list[ConfigEntry] = []
+    for domain in sorted(await async_get_energy_platforms(hass)):
+        entries.extend(hass.config_entries.async_entries(domain))
+    return entries
 
 
 class PeakShavingAdvisor:
@@ -176,6 +211,9 @@ class PeakShavingAdvisor:
         self.currency: str | None = None
         self.forecast = LoadForecast()
         self._forecast_read: datetime | None = None
+        self.solar = SolarForecast()
+        self._solar_samples: list[tuple[int, float]] = []
+        self._solar_read: datetime | None = None
         self._planned_soc: float | None = None
         self._listeners: list[CALLBACK_TYPE] = []
         self._unsubscribe: list[CALLBACK_TYPE] = []
@@ -281,6 +319,7 @@ class PeakShavingAdvisor:
             self._set_plan(None, PROBLEM_NO_SOC, now)
             return
         await self._async_update_forecast(now)
+        await self._async_update_solar(now)
         inputs: list[SlotInput] = []
         for slot in slots:
             hours = SLOT_HOURS
@@ -294,6 +333,9 @@ class PeakShavingAdvisor:
                     hours=hours,
                     price=slot.price,
                     load_w=self.forecast.power(dt_util.as_local(slot.start).hour),
+                    solar_w=self.solar.power(
+                        slot.start, dt_util.as_local(slot.start).hour
+                    ),
                 )
             )
         current = self.current_slot(now)
@@ -395,6 +437,95 @@ class PeakShavingAdvisor:
             samples.append((start.hour, change * 1000))
         return samples
 
+    async def _async_update_solar(self, now: datetime) -> None:
+        """Read the sun's forecast, and the solar charger's history once an hour."""
+        config = self.config
+        if config.solar_power_entity and (
+            self._solar_read is None or now - self._solar_read >= _FORECAST_MAX_AGE
+        ):
+            self._solar_read = now
+            try:
+                self._solar_samples = await self._async_solar_samples(now)
+            except Exception:
+                # The sun must not stop the plan.
+                _LOGGER.debug("Could not read the solar statistics", exc_info=True)
+        periods: list[tuple[datetime, float]] = []
+        keyed_by_end = False
+        if config.solar_forecast_entry:
+            try:
+                periods, keyed_by_end = await self._async_solar_periods()
+            except Exception:
+                _LOGGER.debug("Could not read the solar forecast", exc_info=True)
+        self.solar = solar_forecast(
+            periods, keyed_by_end=keyed_by_end, samples=self._solar_samples
+        )
+
+    async def _async_solar_periods(self) -> tuple[list[tuple[datetime, float]], bool]:
+        """Return the forecast's (moment, Wh) periods, and how they are named.
+
+        The forecast is the one the integration gives the Energy dashboard:
+        Wh per period, each under a moment. Whether that moment is the
+        period's start or its end depends on the integration.
+        """
+        entry_id = self.config.solar_forecast_entry
+        if entry_id is None or "energy" not in self.hass.config.components:
+            return [], False
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None:
+            return [], False
+        # Imported here: the energy integration is optional.
+        from homeassistant.components.energy.websocket_api import (  # noqa: PLC0415
+            async_get_energy_platforms,
+        )
+
+        get_forecast = (await async_get_energy_platforms(self.hass)).get(entry.domain)
+        if get_forecast is None:
+            return [], False
+        forecast = await get_forecast(self.hass, entry_id)
+        if not forecast:
+            return [], False
+        periods: list[tuple[datetime, float]] = []
+        for key, value in forecast.get("wh_hours", {}).items():
+            moment = dt_util.parse_datetime(str(key))
+            if moment is None:
+                continue
+            try:
+                energy = float(value)
+            except TypeError, ValueError:
+                continue
+            periods.append((dt_util.as_utc(moment), energy))
+        return periods, entry.domain in PS_SOLAR_KEYED_BY_END
+
+    async def _async_solar_samples(self, now: datetime) -> list[tuple[int, float]]:
+        """Return (hour of the day, average W) of the solar charger's past hours."""
+        entity_id = self.config.solar_power_entity
+        if entity_id is None or "recorder" not in self.hass.config.components:
+            return []
+        # Imported here: the recorder is optional.
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+        from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+            statistics_during_period,
+        )
+
+        statistics = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period,
+            self.hass,
+            now - timedelta(days=PS_SOLAR_HISTORY_DAYS),
+            now,
+            {entity_id},
+            "hour",
+            {"power": "W"},
+            {"mean"},
+        )
+        samples: list[tuple[int, float]] = []
+        for row in statistics.get(entity_id, []):
+            mean = row.get("mean")
+            if mean is None:
+                continue
+            start = dt_util.as_local(dt_util.utc_from_timestamp(row["start"]))
+            samples.append((start.hour, mean))
+        return samples
+
     # ------------------------------------------------------------------
     # What the entities show
 
@@ -481,6 +612,16 @@ class PeakShavingAdvisor:
                 "default": self.forecast.default,
                 "by_hour": dict(sorted(self.forecast.by_hour.items())),
             },
+            "solar_forecast": {
+                "source": self.solar.source,
+                "covered_from": self.solar.covered_from.isoformat()
+                if self.solar.covered_from
+                else None,
+                "covered_until": self.solar.covered_until.isoformat()
+                if self.solar.covered_until
+                else None,
+                "by_hour": dict(sorted(self.solar.by_hour.items())),
+            },
             "charge_blocked": self.charge_blocked,
             "plan": None
             if plan is None
@@ -504,6 +645,7 @@ def plan_rows(plan: Plan) -> list[dict[str, Any]]:
             "action": slot.action.value,
             "soc": round(slot.soc, 1),
             "load": round(slot.load_w),
+            "solar": round(slot.solar_w),
         }
         for slot in plan.slots
     ]
@@ -526,6 +668,7 @@ __all__ = [
     "PROBLEM_NO_SOC",
     "AdvisorConfig",
     "PeakShavingAdvisor",
+    "async_solar_forecast_entries",
     "make_advisor",
     "plan_rows",
 ]

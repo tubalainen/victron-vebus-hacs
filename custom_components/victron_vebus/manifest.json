@@ -1,7 +1,7 @@
 {
   "domain": "victron_vebus",
   "name": "Victron VE.Bus (MK3)",
-  "after_dependencies": ["recorder"],
+  "after_dependencies": ["energy", "recorder"],
   "codeowners": ["@tubalainen"],
   "config_flow": true,
   "dependencies": ["usb"],
@@ -19,5 +19,5 @@
       "description": "*mk3*"
     }
   ],
-  "version": "1.1.17"
+  "version": "1.1.18"
 }

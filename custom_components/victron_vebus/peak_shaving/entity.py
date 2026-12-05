@@ -189,6 +189,7 @@ class PeakShavingSensor(_PeakShavingEntity, SensorEntity):
             "charge_blocked": advisor.charge_blocked,
             "problem": advisor.problem,
             "load_forecast": advisor.forecast.source,
+            "solar_forecast": advisor.solar.source,
             "plan_made": advisor.plan_made,
             "plan": [] if advisor.plan is None else plan_rows(advisor.plan),
         }

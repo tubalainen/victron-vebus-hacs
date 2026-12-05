@@ -10,7 +10,8 @@ controlling the Multi depends on the same hardware test (H1).
 > **Phase 0 is built (1.1.17): the plan as advice.** The integration reads the prices,
 > makes the plan and shows it in sensors. **Nothing is sent to the Multi.** How to set
 > it up, and what the sensors mean, is in [§11](#11-phase-0-as-built). It works
-> without the ESS assistant.
+> without the ESS assistant. Since 1.1.18 the plan counts on the sun
+> ([§11](#the-sun)).
 
 ## 1. What it does
 
@@ -67,7 +68,7 @@ documented behaviour where that fits a system without export:
 | SoC | The SmartShunt (already an input of the controller) | |
 | Usable energy | 200 Ah × 25.6 V = 5.12 kWh; between `min_soc` and 100 % | 4.86 kWh with 5 %. |
 | Load forecast | Statistics of *AC output energy*, average per hour of the day over the last 14 days | Fallback (fewer than 24 hours of statistics): the present AC-out power. |
-| Solar forecast (optional) | An energy forecast entity, or the MPPT's yield at the same time on the previous days | Without it, 0 is assumed: right in midwinter, pessimistic otherwise (the plan then charges from the grid although the sun would have done it). |
+| Solar forecast (optional, since 1.1.18) | A solar forecast integration (the forecast it gives the Energy dashboard), and where that says nothing the solar charger's own power per hour of the day over the last 7 days | Without either, 0 is assumed: right in midwinter, pessimistic otherwise (the plan then charges from the grid although the sun would have done it). Details in [§11](#the-sun). |
 | Round-trip efficiency | A setting, default 75 % | An assumption until it is measured in the hardware test, see §4. |
 | Battery cost per kWh | A setting | Victron's formula (§2). |
 
@@ -162,9 +163,9 @@ The same planner covers the simple cases: with grid charging off it only chooses
 between `self_consume` and `hold` (save the battery for the dearest hours). With a flat
 price it holds: discharging and buying the energy back at the same price only costs
 the losses and the wear. That is right in midwinter. With sun to refill the battery
-for free it would be wrong, and the planner only knows about the sun once it has a
-solar forecast (phase 4); until then plain `optimized` is the mode for the sunny
-months.
+for free it would be wrong: with a solar forecast (since 1.1.18) the planner sees
+that the sun will fill the battery anyway and lets it carry the loads first. Without
+one, plain `optimized` is the mode for the sunny months.
 
 ## 6. Execution, and how it fits the ESS controller
 
@@ -220,7 +221,8 @@ The whole plan is an attribute of one sensor, for a chart. A binary sensor
 Options: price entity, multiplier, adder, state of charge entity, battery capacity,
 battery cost, round-trip efficiency, minimum SoC, allow grid charging,
 `max_grid_charge_w` (default 500 W), `charge_max_soc` (default 95 %), the other
-battery's power entity and its sign. As built: §11.
+battery's power entity and its sign, the solar forecast and the solar charger's power
+sensor. As built: §11.
 
 ## 8. Tests
 
@@ -241,7 +243,7 @@ battery's power entity and its sign. As built: §11.
 | **1 — hardware test** | H1 as revised in [ESS without a GX device §7](ess-without-gx.md#7-what-victron-doesnt-document-the-revised-h1); T6 (grid charging) and T5 (hold) are the ones this feature rests on. Also measures the round-trip efficiency (energy in while charging, energy out while discharging, at the powers the plan uses). | The ESS assistant, the grid operator's answer on the grid code. |
 | **2 — the controller with actions** | Changes R1–R4 of [ESS without a GX device §9](ess-without-gx.md#9-what-changes-in-the-code-and-the-design), mode `optimized`. | Phase 1 passed. |
 | **3 — `price_optimized`** | The plan drives the actions (§6). | Phase 2 in stable use. |
-| **4 — optional** | A solar forecast input; coordination with Ferroamp; limiting power peaks with the AC input current limit, which is Victron's peak shaving for a system without a grid meter ("Use this method for peak shaving in any system without a grid meter", [ess-conf] §5.14). | — |
+| **4 — optional** | A solar forecast input (**built in 1.1.18**, [§11](#the-sun)); coordination with Ferroamp; limiting power peaks with the AC input current limit, which is Victron's peak shaving for a system without a grid meter ("Use this method for peak shaving in any system without a grid meter", [ess-conf] §5.14). | — |
 
 Phase 0 is independent of everything else and answers whether the feature is worth
 its cycles in this installation.
@@ -303,12 +305,14 @@ it on with *Enable the price plan*; the values are kept while it is off.
 | No grid charging while the other battery discharges | on | Optional rule, on by default but without effect until a power sensor is chosen. Off: the other battery is ignored. It is not applied below the minimum state of charge: then the battery has to be charged. |
 | Other battery's power | Ferroamp's *Battery Power* (EnergyHub) | Leave empty if there is no other battery. |
 | The other battery discharges when its power is | positive or negative | Check in Home Assistant, §10. Counts above 50 W. |
+| Solar forecast | a Forecast.Solar entry for the panels on the MPPT, or *None* | Optional, since 1.1.18. See [The sun](#the-sun). |
+| Solar charger's power | the MPPT's power sensor | Optional, since 1.1.18. Used where the forecast says nothing. |
 
 ### The sensors
 
 | Entity | Meaning |
 |---|---|
-| Price plan action | What would be done now: `self_consume`, `hold` or `charge`. Attributes: `planned_action` (before the other battery's block), `charge_blocked`, `problem`, `load_forecast` (`statistics`, `present_power` or `none`), `plan_made`, and `plan`: one row per 15 minutes with `start`, `price`, `action`, `soc` (expected at the end of the slot) and `load` (W), for a chart. The plan is not stored in the recorder. |
+| Price plan action | What would be done now: `self_consume`, `hold` or `charge`. Attributes: `planned_action` (before the other battery's block), `charge_blocked`, `problem`, `load_forecast` (`statistics`, `present_power` or `none`), `solar_forecast` (`forecast`, `history` or `none`), `plan_made`, and `plan`: one row per 15 minutes with `start`, `price`, `action`, `soc` (expected at the end of the slot), `load` and `solar` (W), for a chart. The plan is not stored in the recorder. |
 | Price plan target state of charge | The SoC the plan expects at the end of the present slot. |
 | Price plan price | What a kWh costs now, after the formula. |
 | Price plan break-even price | Energy already in the battery is used in slots dearer than this: `0.95 × p_min / η + c / √η`. |
@@ -319,10 +323,50 @@ it on with *Enable the price plan*; the values are kept while it is off.
 Without a price for the present slot the action is `self_consume` (§2), with
 `problem: no_prices`. Without the state of charge there is no action.
 
+### The sun
+
+Since 1.1.18. Both inputs are optional; without them the sun counts as nothing, as
+before.
+
+**Why it matters.** Without the sun in the plan, a cheap night before a sunny day is
+planned like a cheap night in midwinter: the battery is filled from the grid, and the
+sun then has nowhere to put its energy. With it, the plan buys only what the sun won't
+deliver, and at a flat price it lets the battery carry the loads when the sun will
+refill it. The sun is counted on the battery side (the MPPT is DC-coupled): it covers
+the loads first, then charges the battery, and what a full battery can't take is lost
+to the plan, never exported.
+
+| Input | What is read | Notes |
+|---|---|---|
+| **Solar forecast** | The forecast a solar forecast integration gives Home Assistant's Energy dashboard: Wh per period. The list in the options holds the config entries of the integrations that have one. | Set up an entry **for the panels on this solar charger**, not for the house's panels. With Home Assistant's own [Forecast.Solar][ha-fs] integration that is the location, the declination, the azimuth and the "Total Watt peak power of your solar modules"; its option for the inverter size can hold the charger's limit. |
+| **Solar charger's power** | The hourly mean of a power sensor from the statistics, averaged per hour of the day over the last 7 days. Needs at least 24 hours of statistics. | Used for the slots the forecast says nothing about (beyond its last value, or with no forecast at all). |
+
+The order per slot: the forecast where it covers the slot (a covered slot without a
+value has no sun), else the history, else 0. The attribute `solar_forecast` of *Price
+plan action* names the first source in use, and each row of `plan` has the `solar`
+power the plan counted with.
+
+What to know:
+
+- **How a forecast's values are placed in time.** The Energy dashboard's format is a
+  list of moments with Wh; whether a moment is the start or the end of its period is
+  up to the integration. Forecast.Solar names each value by the **end** of its period
+  ("The API keys each value by the end of its period", in its client library), and is
+  read that way. Other integrations are read as naming it by the start; that is an
+  assumption, and wrong by up to an hour for one that does it the other way.
+- **The history shows what the charger delivered, not what the sun offered.** While
+  the battery is full the MPPT holds back. So the history errs towards too little
+  sun: the plan then buys a little more than needed, never too little. Today, without
+  ESS, the loads run on the grid and the battery is mostly full, so the history is
+  close to nothing; it becomes useful once the battery works daily.
+- **A forecast is a forecast.** If the sun doesn't come, the battery ends lower than
+  planned and the loads fall back on the grid; the plan is made again every 15
+  minutes from the real state of charge.
+- A forecast that can't be read never stops the plan: the sun then counts as nothing.
+
 ### What it leaves out
 
 - It reads the HACS Nord Pool integration only (§3).
-- No solar forecast: the sun is assumed to give nothing (§5).
 - No measured efficiency (§4).
 - The option *minimum price spread* of §7 isn't there: the break-even price already
   keeps the plan from acting on a small spread.
@@ -336,7 +380,9 @@ Without a price for the present slot the action is `self_consume` (§2), with
   [troubleshooting and FAQ][dess-faq]; MultiPlus-II 230 V, [technical
   specifications][mp2-spec]
 - Home Assistant: [Nord Pool integration][ha-np],
-  [`nordpool.get_price_indices_for_date`][ha-np-idx]
+  [`nordpool.get_price_indices_for_date`][ha-np-idx], [Forecast.Solar
+  integration][ha-fs] (its `energy.py`, and `models.py` of its client library
+  `forecast-solar` 6.0.0)
 - [custom-components/nordpool][hacs-np] (README, `sensor.py`, `const.py` and
   `aio_price.py` of version 0.0.18)
 - [henricm/ha-ferroamp][ferroamp] (README and `sensor.py` of version 1.18.0)
@@ -353,3 +399,4 @@ Without a price for the present slot the action is `self_consume` (§2), with
 [ha-np-idx]: https://www.home-assistant.io/actions/nordpool.get_price_indices_for_date/
 [hacs-np]: https://github.com/custom-components/nordpool
 [ferroamp]: https://github.com/henricm/ha-ferroamp
+[ha-fs]: https://www.home-assistant.io/integrations/forecast_solar

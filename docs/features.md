@@ -22,6 +22,8 @@
 - **Price plan (advice only, since 1.1.17).** From the prices of a Nord Pool sensor
   and the battery's state of charge: when the battery would charge from the grid,
   hold, or carry the loads, with the estimated saving. Nothing is sent to the Multi.
+  Since 1.1.18 the plan can count on the sun: a solar forecast integration, and the
+  solar charger's own history.
   See [Peak shaving on price](peak-shaving.md#11-phase-0-as-built).
 - **Energy** for the Home Assistant Energy dashboard: energy taken from and fed into
   the grid, energy delivered to the loads, and battery energy charged and discharged

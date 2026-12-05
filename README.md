@@ -45,6 +45,7 @@ the analysis and the roadmap.
   limits**. See [ESS and battery operational limits](docs/ess-and-bms.md).
 - **Price plan (advice only)**: from the prices of a Nord Pool sensor, when the battery
   would charge from the grid, hold, or carry the loads. Nothing is sent to the Multi.
+  It can count on the sun, from a solar forecast integration.
   See [Peak shaving on price](docs/peak-shaving.md#11-phase-0-as-built).
 - **Robust connection**: a bundled pure-Python driver that reconnects by itself, keeps
   the last good values through missed replies and reports its link quality. See
