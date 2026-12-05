@@ -270,8 +270,8 @@ Still open:
 - The typical load on AC-out over a day: the load forecast of phase 0 shows it.
 - The efficiency of the Multi's charger and of the whole trip at these powers: no
   Victron figure found; measured in phase 1.
-- The grid code for an ESS without export: the owner's answer of 2026-12-05 is
-  *Europe: EN50549-1:2019* with the Swedish protection values ([The grid code for ESS
+- The grid code for an ESS without export: settled on 2026-12-05,
+  *Europe: EN50549-1:2019* with the Swedish values ([The grid code for ESS
   in Sweden](grid-code-sweden.md) §7–8). The invoice's `Områdes-id` is the settlement
   area, not a grid code.
 

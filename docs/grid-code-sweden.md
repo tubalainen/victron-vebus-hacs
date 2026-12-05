@@ -26,14 +26,14 @@ the solar carry the loads while the grid is connected, so that less is imported
 - **The entry Victron has certified for this model is *Europe: EN50549-1:2019***
   (§4). Its default values **differ from the Swedish recommended values** in most
   rows; the Swedish values lie within the ranges the certificate lists as configurable
-  (§5). Whether the operator accepts the entry, with or without changed values, was
-  not found in any source.
+  (§5). No published source says whether the operator accepts the entry; the
+  operator's answer for this installation is in §7.
 - **Notification:** the operator's own pages contradict each other on whether a
   battery that never feeds in must be notified (§6).
-- **The owner's answers (2026-12-05)** to the questions in §7: no notification,
-  *Europe: EN50549-1:2019* with the protection values changed to the Swedish ones, the
-  unit's own loss-of-mains detection, no documentation of the zero export. The values
-  to enter are in §8.
+- **The grid operator's answers**, as reported by the owner on 2026-12-05 (§7): no
+  notification, *Europe: EN50549-1:2019* with the values changed to the Swedish ones,
+  the unit's own loss-of-mains detection, no documentation of the zero export. They
+  are what applies here. The values to enter are in §8.
 
 ## 2. What Victron says
 
@@ -147,7 +147,8 @@ Readings, not quotes:
   alone doesn't make the settings Swedish.
 - Every Swedish value in the table that has a Victron parameter lies within the
   configurable range the certificate lists. Whether the unit still counts as certified
-  with changed values, and whether the operator accepts it, is not stated anywhere.
+  with changed values is not stated in any published source. The operator's answer for
+  this installation is in §7.
 - The Multi's AC limits today, without a grid code (180 / 187 / 265 / 270 V,
   [baseline](ess-controller.md#11-settings-baseline)), match
   neither column.
@@ -196,10 +197,14 @@ bifoga en ALP-blankett." ([ellevio-batt]).
    external device required?
 4. Does zero export need to be documented as a "limitation", and how?
 
-**Answers given by the owner on 2026-12-05:** 1 no; 2 yes (the entry is accepted and
-the protection values are to be changed); 3 yes (the unit's own detection is accepted);
-4 no. No document from the operator is recorded here, so this page can't show them as
-the operator's written answers. They are what the settings in §8 rest on.
+**The answers (2026-12-05):** 1 no; 2 yes (the entry is accepted and the values are to
+be changed); 3 yes (the unit's own detection is accepted); 4 no.
+
+The owner states that these are the grid operator's answers and that the operator has
+already approved: the owner holds the operator's documentation from the installation
+of the house's main system. Those documents are not in this repository, so the answers
+are recorded here on the owner's word. They are what applies to this installation, and
+what the settings in §8 rest on.
 
 ## 8. The settings that follow
 
@@ -236,17 +241,21 @@ up to 6,5 s) and is what the user's export shows; it is a reading, not a Victron
 instruction.
 
 **B. Frequency response and connection (EIFS 2018:2 chapter 3, page 3 of the form).**
-These rows are about power fed into the grid. Answer 2 was about the protection
-values, so whether to change these is not settled by it; they are listed so the
-difference is known.
+These rows are about power fed into the grid, which this installation doesn't do. The
+owner decided on 2026-12-05 to set them to the Swedish values as well.
 
-| Setting | Swedish value | Default | Range |
-|---|---|---|---|
-| Start freq f> (power reduction at overfrequency) | 50,5 Hz | 50,2 Hz | 50–55 Hz |
-| Droop f> | 8 % | 5 % | 1–12,5 % |
-| Connect and re-connect: low / high frequency | 47,5 / 50,1 Hz | 49,5 / 50,1 Hz (connect), 49,5 / 50,2 Hz (re-connect) | 45–50 / 50–55 Hz |
-| Connect and re-connect: waiting time | 180 s | 60 s | 15–1200 s |
-| Power ramp | 600 s (10 % per minute) | re-connect 600 s; connect disabled | 0–1200 s |
+| Setting | Value | Default | Range | Swedish requirement it stands for |
+|---|---|---|---|---|
+| Start freq f> (power reduction at overfrequency) | **50,5 Hz** | 50,2 Hz | 50–55 Hz | Threshold 50,5 Hz (3 §) |
+| Droop f> | **8 %** | 5 % | 1–12,5 % | Droop 8 % (4 §) |
+| Connect and re-connect: low frequency | **47,5 Hz** | 49,5 Hz | 45–50 Hz | Connection only within 47,5–50,1 Hz (8 §) |
+| Connect and re-connect: high frequency | **50,1 Hz** | 50,1 Hz (connect), 50,2 Hz (re-connect) | 50–55 Hz | As above |
+| Connect and re-connect: waiting time | **180 s** | 60 s | 15–1200 s | "minst tre sammanhängande minuter" (8 §) |
+| Connect and re-connect: power ramp | **600 s** (10 % per minute) | re-connect 600 s; connect disabled | 0–1200 s | At most 10 % of nominal power per minute at 49,9–50,1 Hz (9 §) |
+| Stop freq f>, stop delay f>, start delay f>, the f< rows, the connect voltages | leave | – | – | No Swedish rows found |
+
+The Multi has one ramp per case, not one per frequency band as 9 § has; 600 s is the
+slower of the two that 9 § allows (a reading).
 
 After *Send settings*: read the settings back, export them to a file, and note the
 values in the [baseline](ess-controller.md#1111-for-ess-later-not-sent). The rest of
