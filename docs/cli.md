@@ -25,7 +25,19 @@ python tools/vebus_cli.py force       /dev/serial/by-id/... absorption --yes
 # falls back to when the setpoint is no longer refreshed (hardware test H1).
 python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 300 --seconds 60 --yes
 python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 30 --seconds 30 --watch 300 --yes
+
+# The assistant's flags can be written before the setpoint, and a hold (disable
+# feed-in on, disable charge off) once at the end. Each line also shows the flags.
+python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 50 --disable-feed-in on --seconds 120 --yes
+python tools/vebus_cli.py ess-setpoint /dev/serial/by-id/... 50 --disable-feed-in off --seconds 600 --then-hold --yes
+
+# Read the ESS assistant without writing anything: its record (id and number of
+# words), setpoint, flags and the powers, once or for a while.
+python tools/vebus_cli.py ess-status /dev/serial/by-id/... --watch 300
 ```
+
+The order in which to use these on a newly installed ESS assistant is in
+[ESS hardware tests: the winter run](ess-winter-test.md).
 
 Please include the `info` output when reporting issues for devices other than the
 MultiPlus-II.

@@ -210,8 +210,22 @@ async def cmd_force(args: argparse.Namespace) -> None:
         await client.close()
 
 
+# Seconds between two writes of the setpoint, and between two readings.
+ESS_INTERVAL = 5.0
+
+_ON_OFF = {"on": True, "off": False}
+
+
+def _flag(value: bool | None) -> str:
+    return "?" if value is None else ("on" if value else "off")
+
+
 async def _print_ess(client: VeBusClient, address: int, label: str) -> None:
-    """Print the assistant's setpoint and the AC powers (positive = import)."""
+    """Print the assistant's setpoint, its flags and the powers.
+
+    AC in: positive = from the grid. Battery: positive = charging (the
+    Multi's own DC side; a solar charger on the battery is not in it).
+    """
     state = await client.read_ess(address)
     power = await client.read_ram_vars(
         (RamVar.INVERTER_POWER_2, RamVar.OUTPUT_POWER, RamVar.INVERTER_POWER_1)
@@ -226,8 +240,35 @@ async def _print_ess(client: VeBusClient, address: int, label: str) -> None:
         f"{label}: assistant setpoint {watts(setpoint)}, AC in"
         f" {watts(None if ac_in is None else -ac_in)}, AC out"
         f" {watts(power.get(RamVar.OUTPUT_POWER))}, battery"
-        f" {watts(power.get(RamVar.INVERTER_POWER_1))}"
+        f" {watts(power.get(RamVar.INVERTER_POWER_1))}, disable feed-in"
+        f" {_flag(state.disable_feed_in)}, disable charge"
+        f" {_flag(state.disable_charge)}"
     )
+
+
+async def cmd_ess_status(args: argparse.Namespace) -> None:
+    """Read the ESS assistant without writing anything."""
+    client = await _connect(args.port)
+    try:
+        if args.address not in client.ess_records:
+            sys.exit(f"No ESS assistant at address {args.address}")
+        record = client.ess_records[args.address]
+        header = await client.read_ess_header(args.address)
+        if header is None:
+            print(f"ESS record at RAM {record}: the ID/size word could not be read")
+        else:
+            print(
+                f"ESS record at RAM {record}: ID/size word 0x{header:04X}"
+                f" (assistant id {header >> 4}, {header & 0x0F} words)"
+            )
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        await _print_ess(client, args.address, "    0 s")
+        while loop.time() - start < args.watch:
+            await asyncio.sleep(ESS_INTERVAL)
+            await _print_ess(client, args.address, f"{loop.time() - start:5.0f} s")
+    finally:
+        await client.close()
 
 
 async def cmd_ess_setpoint(args: argparse.Namespace) -> None:
@@ -248,19 +289,41 @@ async def cmd_ess_setpoint(args: argparse.Namespace) -> None:
         loop = asyncio.get_running_loop()
         # Home Assistant/GX sign (positive = import) -> MK3 sign.
         value = -round(args.watts)
+        feed_in = _ON_OFF.get(args.disable_feed_in)
+        charge = _ON_OFF.get(args.disable_charge)
+        if feed_in is not None or charge is not None:
+            # Before the setpoint, so the setpoint never acts on the old flags.
+            state = await client.write_ess_flags(
+                args.address, disable_charge=charge, disable_feed_in=feed_in
+            )
+            print(
+                f"Flags written: disable feed-in {_flag(state.disable_feed_in)},"
+                f" disable charge {_flag(state.disable_charge)}"
+            )
         end = loop.time() + args.seconds
         while loop.time() < end:
             await client.write_ess_setpoint(args.address, value)
             await _print_ess(client, args.address, f"Holding {args.watts:+.0f} W")
-            await asyncio.sleep(5)
+            await asyncio.sleep(ESS_INTERVAL)
+        written = False
+        if args.then_hold:
+            state = await client.write_ess_flags(
+                args.address, disable_charge=False, disable_feed_in=True
+            )
+            print(
+                f"Hold written once: disable feed-in {_flag(state.disable_feed_in)},"
+                f" disable charge {_flag(state.disable_charge)}"
+            )
+            written = True
         if args.release is not None:
             await client.write_ess_setpoint(args.address, -round(args.release))
             print(f"Release setpoint {args.release:+.0f} W written once")
-        else:
+            written = True
+        if not written:
             print("Stopped refreshing; nothing written")
         start = loop.time()
         while loop.time() - start < args.watch:
-            await asyncio.sleep(5)
+            await asyncio.sleep(ESS_INTERVAL)
             await _print_ess(client, args.address, f"{loop.time() - start:5.0f} s")
     finally:
         await client.close()
@@ -325,8 +388,39 @@ def main() -> None:
         default=0,
         help="keep reading for this many seconds afterwards, without writing",
     )
+    ess.add_argument(
+        "--disable-feed-in",
+        choices=list(_ON_OFF),
+        help="write the assistant's disable feed-in flag first (on = the battery"
+        " is not discharged); default: leave it as it is",
+    )
+    ess.add_argument(
+        "--disable-charge",
+        choices=list(_ON_OFF),
+        help="write the assistant's disable charge flag first; default: leave it",
+    )
+    ess.add_argument(
+        "--then-hold",
+        action="store_true",
+        help="at the end write disable feed-in on and disable charge off once,"
+        " so the battery is not discharged afterwards",
+    )
     ess.add_argument("--yes", action="store_true")
     ess.set_defaults(func=cmd_ess_setpoint)
+    status = sub.add_parser(
+        "ess-status",
+        help="read the ESS assistant's record, setpoint, flags and the powers"
+        " (writes nothing)",
+    )
+    status.add_argument("port")
+    status.add_argument("--address", type=int, default=0, help="phase master (0..2)")
+    status.add_argument(
+        "--watch",
+        type=float,
+        default=0,
+        help="keep reading for this many seconds",
+    )
+    status.set_defaults(func=cmd_ess_status)
     args = parser.parse_args()
     try:
         asyncio.run(args.func(args))

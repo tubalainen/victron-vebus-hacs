@@ -251,6 +251,10 @@ the GX-path documentation suggests; it is a hypothesis until measured.
 | T12 | Open the AC-in breaker in SELF_CONSUME and in CHARGE | AC-out uninterrupted ([ess-intro] §2.2) | The UPS function with ESS |
 | T13 | Unplug the MK3 in SELF_CONSUME | As T7 | Link loss |
 
+The order to run them in, with the command for each, is in
+[ESS hardware tests: the winter run](ess-winter-test.md) (everything but T9, which
+needs sun).
+
 T7 and T9 have no remedy in the Multi if they fail in the wrong direction (the
 battery would drain with Home Assistant down, or solar would be exported). The
 dynamic cut-off and sustain bound the first; the flag bounds the second.
