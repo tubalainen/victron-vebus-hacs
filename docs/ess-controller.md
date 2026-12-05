@@ -964,10 +964,13 @@ Sources used below:
 | Storage mode | not used | The ESS assistant disables it (ESS configuration §5.2). |
 | Equalisation | off | |
 
-**Virtual switch:** **Do not use VS** (changed 2026-12-05; it drove the AUX relay as an
-alarm relay and nothing is wired to the relay). Required before adding an assistant:
-"Virtual switch tab: do not use VS. This enables adding an assistant." (ESS
-configuration §5.2 step 2). No *Ignore AC input* conditions.
+**Virtual switch:** probably still the factory setting: *drive multifunctional (aux.)
+relay*, inverted, set on the temperature, low-battery, overload and ripple pre-alarms
+(an alarm relay). Nothing is wired to the relay. It was changed to *Do not use VS*
+while preparing ESS, but that was not sent; confirm with *Get settings*. Set it to
+*Do not use VS* together with the ESS assistant: "Virtual switch tab: do not use VS.
+This enables adding an assistant." (ESS configuration §5.2 step 2). No *Ignore AC
+input* conditions.
 
 **Advanced:** *Limit internal charger to prioritize other energy sources* (solar & wind
 priority) **off**.
@@ -983,6 +986,7 @@ priority) **off**.
 | AC input related settings | **Above selected gridcode plus LOM B (compliant)** | LOM is required with ESS, also without feed-in (grid codes FAQ Q4, ESS system design §3.7). "On the MultiPlus-II models, all grid codes use Type B" (grid codes §2.7). The "no LOM detection (not compliant)" option is only allowed with external anti-islanding equipment (§2.6). |
 | Use AUX1 as disable FeedIn signal | **off** | Nothing is wired to AUX1. ESS FAQ Q26: feed-in "can be blocked unintentionally"; "clear the relevant grid code option if it is not wanted". Its behaviour with AUX1 open is not documented in what was read. |
 | Other European grid code settings | as set by the grid code | Don't change. |
+| Virtual switch | Do not use VS | ESS configuration §5.2 step 2 |
 | Battery type | LiFePO4, no BMS communication | Wizard list not seen yet. |
 | Sustain voltage | 25.0 V | Lithium, 24 V (ESS depth of discharge §6.3); exit 0.2 V above. |
 | Dynamic cut-off | 26.00 / 25.00 / 24.60 / 24.00 V at 0.005 / 0.25 / 0.7 / 2 C | Victron's LiFePO4 16S values divided by two, as §6.2 says for 24 V. The curve "can be adjusted there". The owner wants to discharge to 5 % SoC; lower values for that have **no** Victron source and need a discharge log first. |
