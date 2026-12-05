@@ -8,6 +8,15 @@
 > **Gate:** hardware test H1 (§9.4) must pass before the controller is built beyond
 > the pure logic and tests. Its result decides the release behaviour (§7.3).
 >
+> **2026-12-05:** the battery is installed and configured; ESS is **postponed** and the
+> Multi runs without the ESS assistant (§11). Victron's documentation was then read in
+> full: see **[ESS without a GX device](ess-without-gx.md)**. It confirms the approach
+> (Victron documents ESS mode 3 over the MK3, unsupported) and **overrides this
+> document** in three places: `ess_disable_feed_in` is not kept on (it stops the
+> battery from discharging) but becomes the HOLD actuator; the controller outputs an
+> action (two flags and a setpoint); and H1 (§9.4) is replaced by its §7. The price
+> layer of §13.1 is planned in **[Peak shaving on price](peak-shaving.md)**.
+>
 > **Goal:** run a MultiPlus-II in ESS mode without a GX device, behaving towards the
 > rest of the house as **a load on one phase**. The integration takes over the part of
 > Venus OS (`hub4control` + DVCC) that *calculates* the ESS setpoint. The VE.Bus side
@@ -56,9 +65,77 @@ ACE balances the phases as usual.
 | Inverter/charger | MultiPlus-II 24/3000/70-32 | VE.Bus, MK3-USB, ESS assistant required, single phase |
 | Solar charger | SmartSolar MPPT 100/30 | DC-coupled, max 30 A at 24 V. Read over **Bluetooth** with Home Assistant's built-in **Victron BLE** integration (Instant Readout). Read-only. |
 | Battery monitor | SmartShunt | The SoC source. Read over **Bluetooth** with the built-in **Victron BLE** integration (Instant Readout). Read-only. |
-| Battery | Humsienk 24 V 200 Ah Plus LiFePO4 (8s, 25.6 V nominal) | Internal 250 A BMS, **no communication** (no CAN/RS485), charge temperature 0–55 °C |
+| Battery | Humsienk ORIGIN 24 V 200 Ah Plus LiFePO4 (8s, 25.6 V nominal, 5120 Wh) | Internal 250 A BMS, **no communication** (no CAN/RS485), charge temperature 0–55 °C. The maker's data is in §3.1. |
 | Interface | MK3-USB | Used by `victron_vebus` |
 | House system | Ferroamp EnergyHub + battery + 3 PV strings + EnergyMeter | ACE phase balancing, exports surplus. **All sensors already in Home Assistant.** |
+
+### 3.1 Battery: the maker's data
+
+Humsienk ORIGIN 24 V 200 Ah Plus LiFePO4 (250 A BMS), maker's part name
+HS24V200AH250PLUS. The values come from the maker's datasheet (V1.0, 2025-12-29) and
+the *24V Batteries Series User Manual* (§15). The manual covers the whole 24 V series;
+this battery is its column "24V200Ah Plus", not "24V200Ah Plus V1", which has a
+different case. The maker states that the datasheet values are averages, not
+minimums. Nothing here has been measured on this battery.
+
+**Ratings (datasheet unless noted)**
+
+| Item | Value |
+|---|---|
+| Nominal voltage / capacity / energy | 25.6 V / 200 Ah / 5120 Wh |
+| Charge | CC/CV at **28.8 V ±0.2 V**; 40 A recommended, 250 A max continuous |
+| Discharge | 100 A recommended, 250 A max continuous, cut-off voltage 20 V |
+| Efficiency | Charge 100 % at 0.2C, discharge 96–99 % at 0.5C |
+| Cycle life | 6000 cycles at 80 % DOD |
+| Self-discharge | ≤ 3 % per month |
+| Temperature | Charge 0–55 °C, discharge −20–60 °C, storage 0–45 °C |
+| Terminals | M8 |
+| Case | ABS, IP65, 635 × 244 × 218 mm, 46.15 kg ±3 % |
+| Series / parallel | At most 2 in series and 4 in parallel, identical batteries bought within a month (manual) |
+| Shipped at | 25.6–29.2 V, 60 % capacity (manual) |
+| Warranty | 5 years, after registration (manual) |
+
+**BMS protection (manual; pack-level values, the same for the whole 24 V series)**
+
+| Protection | Trips at | Releases at |
+|---|---|---|
+| Over-charge voltage | 29.2 V ±0.2 V | 29.2 V ±0.2 V (as printed) |
+| Over-discharge voltage | 20 V ±0.24 V | 21.6 V ±0.2 V |
+| Charging, high temperature | 55 °C ±5 °C | 50 °C ±5 °C |
+| Charging, low temperature | 0 °C ±5 °C | 2 °C ±5 °C |
+| Discharging, high temperature | 60 °C ±5 °C | 55 °C ±5 °C |
+| Discharging, low temperature | −20 °C ±5 °C | −15 °C ±5 °C |
+| Short circuit | Supported | Release condition: "cut load" |
+
+The datasheet also lists over-current protection, but neither document gives a trip
+level or delay for it.
+
+**Curves (datasheet, 25 °C unless noted; read off the graphs, so approximate)**
+
+- Discharge at 0.1C (20 A): about 26 V for most of the discharge, about 25.4 V with
+  some 15 % left, then steeply down to 20 V after 10 h. Higher rates run lower: the
+  1C curve lies around 25 V and ends after 1 h.
+- Capacity at 0.5C by temperature: about 200 Ah at 20 °C and above, 193 Ah at 10 °C,
+  182 Ah at 0 °C and 155 Ah at −10 °C.
+- Charging at 0.2C (40 A) from empty takes about 5 h: SoC rises linearly to about
+  90 % in 3.3 h and then tapers. At 0.5C the constant-voltage phase starts at about
+  87 % and the current falls to about 2 A.
+- Cycles at 1C until 160 Ah (80 %) remain: about 5000 at 100 % DOD, 6000 at 80 % and
+  15 000 at 60 %.
+- Remaining capacity after 12 months of storage: about 193 Ah at 10 °C, 184 Ah at
+  25 °C and 179 Ah at 30 °C.
+
+**What the two documents leave open**
+
+- **Charge voltage.** The datasheet says 28.8 V ±0.2 V. The manual says 29.2 V ±0.2 V
+  as the "standard charging voltage" for every 24 V model, which is the same figure
+  as its own over-charge protection level. This design goes by the model-specific
+  datasheet and never by the manual's 29.2 V: absorption is set to 28.6 V (§11), the
+  lower end of the datasheet's range and the top of the baseline rule (§9.3).
+- **Storage temperature.** The datasheet says 0–45 °C, the manual 0–60 °C.
+- **Not stated at all:** the per-cell protection thresholds, the over-current trip
+  level and delay, the peak (short-time) discharge current (§12), and the balancing
+  start voltage and current.
 
 ## 4. How ESS works, and what `victron_vebus` already provides
 
@@ -587,8 +664,8 @@ confirmed on this Multi without one (§12).
 | # | Scenario | The Multi | The controller | Level |
 |---|---|---|---|---|
 | B1 | Low battery voltage with the grid present | The ESS assistant has its own protection level (*sustain*, about 25 V for 24 V LiFePO4). Below it, the Multi stops discharging and slow-charges from the grid, independently of Home Assistant **(verify the level)**. | Should have gone to `HOLD` long before. If B1 happens in `NORMAL`, raise a warning: SoC and voltage disagree. | NORMAL (warning) |
-| B2 | The BMS cuts **discharge** (low cell voltage) | The DC side disappears. The Multi alarms and switches off or restarts. With the grid present it may go to passthru, but don't rely on it. | `HANDBACK`, critical repair issue | HANDBACK |
-| B3 | The BMS cuts **charge** (high voltage or cold) | The chargers keep pushing into a disconnected battery. Voltage spikes; the MPPT and Multi may alarm. | Shouldn't happen with the charge voltages in §11. On a detected voltage spike: charge block by setpoint (§7.10), repair issue. | SAFE_HOLD |
+| B2 | The BMS cuts **discharge** (low voltage: 20 V ±0.24 V at pack level, released at 21.6 V ±0.2 V, §3.1) | The DC side disappears. The Multi alarms and switches off or restarts. With the grid present it may go to passthru, but don't rely on it. | `HANDBACK`, critical repair issue | HANDBACK |
+| B3 | The BMS cuts **charge** (high voltage, 29.2 V ±0.2 V, or cold, 0 °C ±5 °C, §3.1) | The chargers keep pushing into a disconnected battery. Voltage spikes; the MPPT and Multi may alarm. | Shouldn't happen with the charge voltages in §11. On a detected voltage spike: charge block by setpoint (§7.10), repair issue. | SAFE_HOLD |
 | B4 | Battery below about 5 °C | The MPPT stops charging (VE.Smart Networking with the temperature sensor). The Multi still charges if the setpoint asks for it. | Charge block by setpoint below about 5 °C (§7.10, §8). **Not** `ess_disable_charge`. | NORMAL |
 | B5 | Battery temperature sensor stale | No change in the Multi | Treated as "too cold": charge block by setpoint (§7.10, §8) | DEGRADED |
 
@@ -675,8 +752,8 @@ charging. The Multi stays in normal ESS operation, so the UPS function is unaffe
 | G3 grid returns | No interruption: the Multi synchronises before closing the relay | — |
 | G2 long outage, battery empty | AC-out off at the DC low shutdown, back when the grid returns | Unavoidable. Alarm early on low SoC during an outage. |
 | N10/N11 overload | The Multi switches off and restarts: AC-out off for a few seconds | Size the load and the AC input current limit |
-| B2 BMS cuts discharge | DC lost: the Multi switches off | The Multi's DC low shutdown (22.4 V) and the ESS assistant's sustain level lie above the BMS's 20 V, so the BMS should never trip first. **Peak current:** the Multi's 5.5 kW peak means about 250 A DC, close to the BMS's rating. Unlikely with IT loads, but the BMS's peak trip current is unknown (§12). |
-| B3 BMS cuts charge | Voltage spike, possible high DC voltage alarm and shutdown | Charge voltages (28.4 V) well below the BMS limits |
+| B2 BMS cuts discharge | DC lost: the Multi switches off | The Multi's DC low shutdown (22.4 V) and the ESS assistant's sustain level lie above the BMS's 20 V ±0.24 V (§3.1), so the BMS should never trip first. If it does, it releases only at 21.6 V ±0.2 V. **Peak current:** the Multi's 5.5 kW peak means about 250 A DC, close to the BMS's 250 A continuous rating. Unlikely with IT loads, but the BMS's peak trip current is unknown: the maker's documents don't state it (§12). |
+| B3 BMS cuts charge | Voltage spike, possible high DC voltage alarm and shutdown | Charge voltages (28.6 V, within the maker's 28.8 V ±0.2 V) are at least 0.4 V below the lowest point of the BMS's over-charge protection, 29.2 V ±0.2 V (the maker's series manual, §3.1). The maker gives pack-level values only, so a badly unbalanced pack could trip earlier. |
 | Commissioning (§9) | Installing the ESS assistant, changing the grid code, firmware updates and sometimes *Send settings* in VE.Configure restart the Multi | One-off. Do it in a planned maintenance window with the IT loads prepared. |
 
 ## 8. Replacing DVCC (charge current)
@@ -691,10 +768,10 @@ What the MPPT handles on its own, configured once in VictronConnect:
 
 | Function | How |
 |---|---|
-| Charge voltages | LiFePO4 preset, 28.4 V / 27.0 V (§11). **Must be kept identical to the Multi's by hand**, since no DVCC aligns them. |
+| Charge voltages | 28.6 V / 27.0 V (§11.2). **Must be kept identical to the Multi's by hand**, since no DVCC aligns them. |
 | Full battery | Reaches absorption/float and throttles PV by itself. No export, no control needed (N2). |
 | Maximum charge current | Its own setting, 30 A |
-| Low temperature | Its own cut-off at 5 °C through VE.Smart Networking with a temperature sensor on the SmartShunt (B4) |
+| Low temperature | Its own cut-off at 5 °C, active only with a temperature source in the VE.Smart network. There is none (§11.2); the room stays ≥ 10 °C. The BMS protects at 0 °C ±5 °C (§3.1). |
 
 How charging is limited without DVCC:
 
@@ -712,7 +789,8 @@ How charging is limited without DVCC:
    without the sensor and VE.Smart Networking the MPPT would charge a frozen battery
    and only the BMS would remain. A stale temperature sensor counts as "too cold" (charging disabled),
    following principle 1. As the last line, the battery's BMS has its own
-   low-temperature charge protection.
+   low-temperature charge protection, at 0 °C ±5 °C (§3.1). With that tolerance it
+   may not act until −5 °C, so it is no substitute for the 5 °C limits above.
 4. **Monitoring only:** the MPPT's state (bulk/absorption/float, errors) and PV power
    are read for diagnostics and plausibility. A MPPT error raises a repair issue but
    doesn't change the controller's level, since the Multi and the battery keep working
@@ -779,9 +857,9 @@ interrupts AC-out 1 (§7.10).
 7. **Save the new settings to a file** and keep it as the reference baseline, for
    example `docs/baseline/multiplus-ii.rvsc` in a private location.
 8. **Configure the MPPT and the SmartShunt** in VictronConnect according to §11.2 and
-   §11.3. Set up VE.Smart Networking and the temperature sensor. Enable **Instant
-   Readout** on both and add them to Home Assistant's Victron BLE integration with
-   their encryption keys (§8.1).
+   §11.3. Set up VE.Smart Networking and, if the battery space can freeze, the
+   temperature sensor. Enable **Instant Readout** on both and add them to Home
+   Assistant's Victron BLE integration with their encryption keys (§8.1).
 9. **Update the notification to the grid operator** if required (§12).
 10. **Reconnect Home Assistant.** Enable the config entry, run *Reconfigure → ESS
     controller*. The preflight (§5.4) includes the baseline check (§9.3), followed by
@@ -875,81 +953,191 @@ Then:
 
 ## 11. Settings baseline
 
-Values from Victron documentation unless noted. The battery maker states only a charge
-voltage of 28.8 V ±0.2 V, 40 A recommended and 250 A max charge current, and a 20 V
-discharge cut-off.
+**State on 2026-12-05: the Humsienk battery is installed and configured, ESS is
+postponed.** The Multi runs **without the ESS assistant** and with grid code *None*
+(path C): it passes the grid through to the loads, charges the battery and inverts only
+when the grid is lost. The values below are what is set now. Values for ESS are kept
+in §11.1.1 for later and are **not** sent. The owner's requirement for this baseline:
+every value is backed by a Victron source or the battery maker's datasheet; where it is
+an own choice, it says so.
 
-### 11.1 MultiPlus-II (VE.Configure)
+Battery maker ([datasheet HS24V200AH250PLUS v1.0](https://cdn.shopify.com/s/files/1/0929/0894/5687/files/HS24V200AH250PLUS_-V1.0-2025.12.29.pdf?v=1791205283)):
+charge voltage 28.8 V ±0.2 V (CC/CV), 40 A recommended and 250 A max continuous charge
+current, 100 A recommended and 250 A max continuous discharge current, 20 V discharge
+cut-off, charge temperature 0–55 °C, discharge −20–60 °C, 6000 cycles at 80 % DoD. It
+lists a BMS low-temperature charge protection but no trip temperature, no BMS
+over-voltage limit, no float voltage and no peak discharge current.
+
+The maker's *24V Batteries Series User Manual* fills in the BMS levels (all of the
+maker's data is in §3.1): over-charge protection at 29.2 V ±0.2 V, over-discharge at
+20 V ±0.24 V with release at 21.6 V ±0.2 V, and low-temperature charge protection at
+0 °C ±5 °C with release at 2 °C ±5 °C. The float voltage and the peak discharge
+current are in neither document.
+
+The storage building never goes below 10 °C (owner, 2026-12-05; 16 °C measured).
+
+Sources used below:
+[ESS configuration](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/configuration.html),
+[ESS system design](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/system-design.html),
+[ESS depth of discharge](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/controlling-depth-of-discharge.html),
+[ESS FAQ](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/frequently-asked-questions.html),
+[grid codes and LOM](https://www.victronenergy.com/live/ve.bus:grid-codes-and-loss-of-mains-detection),
+[VE.Configure grid settings](https://www.victronenergy.com/media/pg/VEConfigure_Manual/en/grid-settings.html),
+[MPPT 100/30 operation](https://www.victronenergy.com/media/pg/Manual_SmartSolar_MPPT_100-30__100-50/en/operation.html),
+[MPPT 100/30 configuration](https://www.victronenergy.com/media/pg/Manual_SmartSolar_MPPT_100-30__100-50/en/configuration-and-settings.html),
+[MPPT 100/30 installation](https://www.victronenergy.com/media/pg/Manual_SmartSolar_MPPT_100-30__100-50/en/installation.html),
+[SmartShunt settings](https://www.victronenergy.com/media/pg/SmartShunt/en/all-features-and-settings.html).
+
+### 11.1 MultiPlus-II (VE.Configure, sent 2026-12-05)
 
 **General**
 
 | Setting | Value | Note |
 |---|---|---|
 | System frequency | 50 Hz | |
-| AC input current limit | According to the fuse feeding AC-in | Also sets how much the grid can supply in N10 |
-| Ground relay | on | N–PE bond on AC-out in island mode |
+| AC input current limit | **9.0 A** | Owner's choice. In ESS it caps what the grid can supply in `HOLD`/`RECHARGE` (N10); above it PowerAssist takes the rest from the battery. |
+| Overruled by remote | off | |
 | Dynamic current limiter | off | Generator function |
-| Enable battery monitor | As required by the ESS assistant wizard | Not used by the controller. SoC comes from the SmartShunt. |
+| External current sensor | off | |
+| Enable battery monitor | **on** | The ESS assistant turns it on (ESS configuration §5.2 step 4). Not used by the controller: it doesn't see the MPPT's current, so its SoC drifts. SoC comes from the SmartShunt. |
+| SoC when bulk finished | 95 % | |
+| Battery capacity | **200 Ah** | |
+| Charge efficiency | **0.98** | Own choice; the datasheet gives 100 % at 0.2 C. |
 
 **Grid**
 
 | Setting | Value | Note |
 |---|---|---|
-| Country / grid code | **EN 50549-1** | Required by ESS. Was *None* before ESS. |
-| AC low/high disconnect and connect, wide frequency range | As set by the grid code | |
-| UPS function | **on** | < 20 ms transfer for the IT loads (§7.10) |
+| Country / grid code | **None** (for now) | See §11.1.1 for ESS. Once sent, changing or removing a grid code needs a password (VE.Configure). |
+| Accept wide input frequency range | on | |
+| AC low disconnect / connect, high connect / disconnect | 180 / 187 / 265 / 270 V | Defaults; set by the grid code once one is chosen. |
+| UPS function | **on** | VE.Configure: "UPS Function determines whether the Multi should be critical of the distortion in the supply waveform." The transfer time (< 20 ms, §7.10) is **not** confirmed from a Victron source yet. |
 
 **Inverter**
 
 | Setting | Value | Note |
 |---|---|---|
 | Inverter output voltage | 230 V | |
+| Ground relay | on | On this tab on this firmware. |
 | PowerAssist | on, boost factor 2.0 | |
-| DC input low shut-down / restart / pre-alarm | 22.4 / 25.0 / 24.0 V | Own choice. Victron: follow the battery maker; restart ≥ 1 V above shut-down. The ESS assistant may apply its own sustain and cut-off levels on top **(verify)**. |
-| Shut-down on SoC | off | Victron: SoC functions need a GX device when there are external chargers |
-| AES | off | |
+| DC input low shut-down / restart / pre-alarm | **22.4 / 25.0 / 24.0 V** | Own choice, above the BMS's 20 V. VE.Configure proposes restart = shut-down + 1.5 V and pre-alarm = shut-down + 0.5 V (23.9 / 22.9 V); kept higher because an empty LiFePO4 battery rebounds to about 24.5–25 V without load, so a low restart would cycle the inverter. With the ESS assistant installed these three are ignored (ESS configuration §5.2 step 5). |
+| Shut-down on SoC | off | The Multi's own SoC misses the MPPT current. |
 | Do not restart after short-circuit | off | |
+| AES | off | |
 
 **Charger**
 
 | Setting | Value | Note |
 |---|---|---|
 | Enable charger | on | |
-| Lithium batteries | **on** | Victron: "drop-in" batteries with their own BMS |
+| Weak AC input / Stop after excessive bulk | off / off | |
+| Lithium batteries | **on** | Must match the battery type in the ESS assistant (ESS configuration §5.2). |
+| Configured for VE.Bus BMS | **off** | The battery has no Victron BMS. |
+| Disable VSense | off | |
 | Charge curve | Fixed | Own choice, so that the 2 h is exact |
-| Absorption / float voltage | **28.40 V / 27.00 V** | Victron, 25.6 V LiFePO4. Same as the MPPT. |
-| Maximum absorption time | 2 h | Victron |
-| Repeated absorption | 1 h every 7 days | Helps cell balancing |
-| Storage mode | off (or = float) | Victron |
-| Temperature compensation | 0 | Victron |
+| Absorption / float voltage | **28.60 V / 27.00 V** | 28.6 V is the low end of the maker's 28.8 V ±0.2 V. Victron's LiFePO4 default is 28.4 V, adjustable "if the battery manufacturer specifications advise otherwise" (MPPT operation §6.2). Same values as the MPPT. |
+| Absorption time | 2 h | Victron LiFePO4 default (MPPT operation §6.2) |
+| Repeated absorption | 1 h every 7 days | Own choice, for cell balancing |
 | Charge current | **40 A** | Battery maker's recommendation |
-| Weak AC input | off | |
-| Stop after excessive bulk | off | |
-| Equalisation | off | Never for LiFePO4 |
+| Stop charger below | **on, 5 °C** | Own choice, margin to the maker's 0 °C. Uses the Multi's battery temperature sensor (RAM 21). |
+| Storage mode | not used | The ESS assistant disables it (ESS configuration §5.2). |
+| Equalisation | off | |
 
-**Virtual switch:** not used. No *Ignore AC input* conditions.
+**Virtual switch:** probably still the factory setting: *drive multifunctional (aux.)
+relay*, inverted, set on the temperature, low-battery, overload and ripple pre-alarms
+(an alarm relay). Nothing is wired to the relay. It was changed to *Do not use VS*
+while preparing ESS, but that was not sent; confirm with *Get settings*. Set it to
+*Do not use VS* together with the ESS assistant: "Virtual switch tab: do not use VS.
+This enables adding an assistant." (ESS configuration §5.2 step 2). No *Ignore AC
+input* conditions.
 
-**Assistants:** only the **ESS assistant**. Every value from its wizard is recorded in
-the baseline (§9.2, step 5).
+**Advanced:** *Limit internal charger to prioritize other energy sources* (solar & wind
+priority) **off**.
 
-**Advanced:** *Solar & wind priority* **off**. It must not be combined with ESS.
+**Assistants:** none.
 
-### 11.2 SmartSolar MPPT 100/30 (VictronConnect)
+#### 11.1.1 For ESS later (not sent)
 
-Built-in LiFePO4 preset: 28.4 V absorption with a fixed 2 h, 27.0 V float,
-equalization off, tail current 0 A, temperature compensation off, low-temperature
-cut-off 5 °C (only active over VE.Smart Networking with a temperature source), max
-charge current 30 A, battery voltage fixed at 24 V. VE.Smart Networking with the
-SmartShunt on.
+| Item | Value | Source / status |
+|---|---|---|
+| GX device | **Victron requires one**: "ESS requires at least: … one GX device" | [ESS introduction §2.6](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/ess-introduction-and-features.html). Running ESS from Home Assistant over the MK3 is outside Victron's support (H1). |
+| Grid code | Required even without export: "Where this setting is left as None, the system will not supply battery energy to support local AC loads while the grid is connected. It must be changed even where there is no intention to export DC energy to the grid." | ESS configuration §5.2. **Which** code applies in Sweden is for the grid operator to say; *Europe: EN50549-1:2019* was looked at. |
+| AC input related settings | **Above selected gridcode plus LOM B (compliant)** | LOM is required with ESS, also without feed-in (grid codes FAQ Q4, ESS system design §3.7). "On the MultiPlus-II models, all grid codes use Type B" (grid codes §2.7). The "no LOM detection (not compliant)" option is only allowed with external anti-islanding equipment (§2.6). |
+| Use AUX1 as disable FeedIn signal | **off** | Nothing is wired to AUX1. ESS FAQ Q26: feed-in "can be blocked unintentionally"; "clear the relevant grid code option if it is not wanted". Its behaviour with AUX1 open is not documented in what was read. |
+| Other European grid code settings | as set by the grid code | Don't change. |
+| Virtual switch | Do not use VS | ESS configuration §5.2 step 2 |
+| Battery type | LiFePO4, no BMS communication | Wizard list not seen yet. |
+| Sustain voltage | 25.0 V | Lithium, 24 V (ESS depth of discharge §6.3); exit 0.2 V above. |
+| Dynamic cut-off | 26.00 / 25.00 / 24.60 / 24.00 V at 0.005 / 0.25 / 0.7 / 2 C | Victron's LiFePO4 16S values divided by two, as §6.2 says for 24 V. The curve "can be adjusted there". The owner wants to discharge to 5 % SoC; lower values for that have **no** Victron source and need a discharge log first. |
+| Restart offset | wizard default, record it | Victron gives only 1.2 V for 48 V (§5.2). |
 
-### 11.3 SmartShunt (VictronConnect)
+### 11.2 SmartSolar MPPT 100/30 (VictronConnect, set 2026-12-05)
 
-Capacity 200 Ah, charged voltage 27.8 V, tail current 4 %, Peukert 1.01, charge
-efficiency 98 %, discharge floor 20 %, Aux input set to temperature with a Victron
-temperature sensor, temperature coefficient 0.5 %/°C. VE.Smart Networking on.
+| Setting | Value | Note |
+|---|---|---|
+| Battery voltage | 24 V | Auto-detected, checked before PV was connected (installation §4.6: battery first, verify, then PV). |
+| Max charge current | 30 A | |
+| Charger enabled | on | |
+| Battery preset | User defined, expert mode on | |
+| Absorption / float | **28.60 V / 27.00 V** | Same as the Multi. Victron's LiFePO4 preset is 28.4 / 27.0 V (operation §6.2); the table in §6.4 of the same manual gives float 26.4 V, so the manual contradicts itself. |
+| Re-bulk voltage offset | 0.20 V | Victron LiFePO4 default (float − 0.1 V, ×2 for 24 V, §6.2) |
+| Absorption duration / time | Fixed, 2 h | §6.2 |
+| Tail current | disabled (0 A) | §6.2: "so that the full absorption time is available for cell balancing" |
+| Equalization | disabled | §6.2 |
+| Temperature compensation | disabled | §6.2 |
+| Low temperature cut-off | on, 5 °C | **Inactive**: "only active when the solar charger is part of a VE.Smart network and is receiving a battery temperature reading" (configuration §5.5). There is no temperature sensor on the SmartShunt and none is needed while the room stays ≥ 10 °C. |
+| VE.Smart Networking | network *Förrådet* with the SmartShunt | Battery voltage sense from the SmartShunt. No temperature. |
+
+Without DVCC the Multi (40 A) and the MPPT (30 A) can charge at up to 70 A together:
+below the 250 A maximum, above the 40 A recommendation.
+
+In path C the Multi keeps the battery full from the grid, so the MPPT mostly sits in
+float and the solar is only used after an outage. Victron's documented way for
+DC-coupled PV to supply the loads while the grid is present is ESS: "When it is
+disabled, the PV power is still used to supply the AC loads" (ESS system design §3.6,
+about DC-coupled feed-in on the GX device).
+
+### 11.3 SmartShunt 300 A (VictronConnect, set 2026-12-05)
+
+| Setting | Value | Note |
+|---|---|---|
+| Battery capacity | 200 Ah | |
+| Charged voltage | 27.8 V | Victron, lithium 24 V |
+| Discharge floor | 5 % | Owner's choice; only affects time-to-go. Victron: "for lithium set it lower" (no number). |
+| Tail current | 4 % | Default |
+| Charged detection time | 3 min | Default |
+| Peukert exponent | 1.01 | Victron: 1.01 for lithium if unknown |
+| Charge efficiency factor | 98 % | Own choice |
+| Current threshold / time-to-go period | 0.10 A / 3 min | Defaults |
+| Battery SoC on reset | Keep SoC | |
+| Current direction | Normal | Check: positive while charging |
+| Aux input | not used | No temperature sensor. |
+| Synchronised | **not yet** | Showed 100 % after setup; synchronises at the first full charge (above 27.8 V and below 8 A for 3 min). |
+
+### 11.4 Controller (owner's choices, for when it is built)
+
+- Discharge to **5 % SoC**: `min_soc` 5 %, `soc_hysteresis` 2 % (`HOLD` at 5 %,
+  `RECHARGE` at 3 %, back to `NORMAL` at 7 %). With 5 % hysteresis `RECHARGE` would
+  start at 0 %. The SoC-drift rule (§7.2) still raises `min_soc` by 10 % after 14 days
+  without a full charge. Until the controller runs, nothing enforces 5 %.
+- **No feed-in to the grid.** Only solar and battery before grid for the AC-out loads.
 
 ## 12. Open questions
 
+- **ESS without a GX device is not supported by Victron**, but the control path over
+  the MK3 is documented by Victron. The sources, the alternatives and the reasons for
+  the choice are in [ESS without a GX device](ess-without-gx.md).
+- **Disable feed-in also stops discharge** (resolved by reading, to be confirmed in
+  H1). Victron: "1: … the inverter will not feed power into the grid and the battery
+  will not discharge." The flag is therefore the HOLD actuator, and "no export" rests
+  on the setpoint never being negative: [ESS without a GX device](ess-without-gx.md)
+  §3.3, §5 and §6.
+- Whether the assistant feeds in excess solar when the battery is full, without a GX
+  device to switch that off ([ESS without a GX device](ess-without-gx.md) §6, T9).
+- Which grid code the grid operator requires (the choice is locked once sent).
+- Dynamic cut-off values for discharging to 5 % SoC (§11.1.1): no Victron values;
+  needs a discharge log.
+- The MultiPlus-II transfer time with *UPS function* on, from a Victron source.
 - **H1 (gate, §9.4):** the ESS assistant's behaviour without a GX device — at
   power-on, at 0 W, when the refresh stops, and in a grid outage in each of these
   states — and whether it accepts MK3 setpoints at all. §7.3, §7.4 and §7.10 depend
@@ -964,17 +1152,21 @@ temperature sensor, temperature coefficient 0.5 %/°C. VE.Smart Networking on.
 - Which Ferroamp entity is the best export signal (EnergyMeter total power or per
   phase), its sign convention and update rate.
 - The right voltage limits for profile D on this battery under typical loads (needs a
-  discharge log).
+  discharge log; the datasheet curves in §3.1 are for 25 °C and fixed rates).
 - What the grid operator requires when a second grid-parallel inverter is added to an
   installation that already has Ferroamp.
 - The battery BMS's peak (short-time) discharge trip current, compared with the
-  Multi's peak of about 250 A DC (§7.10).
+  Multi's peak of about 250 A DC (§7.10). Neither the datasheet nor the manual states
+  it (§3.1), so it has to be asked of the maker.
 - Which settings the integration can actually read on this Multi's firmware, for the
   baseline check (§9.3).
 
 ## 13. Future work (noted, not designed yet)
 
 ### 13.1 Smart charging: spot price and house surplus
+
+**The spot price part now has a plan: [Peak shaving on price](peak-shaving.md).** The
+notes below are the original outline.
 
 An optional layer **on top of** the ESS logic that decides *when* to charge the
 Multi's battery, and from what:
@@ -1056,4 +1248,6 @@ tests can be built in parallel with H1.
 - Home Assistant: [State objects (`last_reported`, `last_changed`, `last_updated`)](https://www.home-assistant.io/docs/configuration/state_object/)
 - Community: [pv-baxi/esp32ess](https://github.com/pv-baxi/esp32ess) (ESS control without a GX device from an ESP32)
 - Community: [Setting the setpoint over MK3-USB (Victron Community)](https://community.victronenergy.com/questions/154743/configuring-setpoint-on-multiplus-ii-via-mk3-usb.html)
-- Battery: [Humsienk 24 V 200 Ah Plus](https://eu.humsienk.com/sv/products/24v-200ah-plus-lifepo4-battery-250bms?variant=52527306047767)
+- Battery: [Humsienk ORIGIN 24 V 200 Ah Plus (250 A BMS)](https://eu.humsienk.com/sv/products/24v-200ah-plus-lifepo4-battery-250bms?variant=52527306047767)
+- Battery: [Humsienk datasheet HS24V200AH250PLUS, V1.0, 2025-12-29](https://cdn.shopify.com/s/files/1/0929/0894/5687/files/HS24V200AH250PLUS_-V1.0-2025.12.29.pdf?v=1791205283)
+- Battery: [Humsienk 24V Batteries Series User Manual](https://cdn.shopify.com/s/files/1/0929/0894/5687/files/24V_Batteries_Series_User_Manual.pdf?v=1776238564)
