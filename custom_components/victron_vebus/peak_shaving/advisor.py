@@ -142,7 +142,7 @@ class AdvisorConfig:
             return None
         discharging = options.get(CONF_PS_HOUSE_BATTERY_DISCHARGING, PS_POSITIVE)
         house_battery = None
-        if options.get(CONF_PS_HOUSE_BATTERY_BLOCK, True):
+        if options.get(CONF_PS_HOUSE_BATTERY_BLOCK, False):
             house_battery = options.get(CONF_PS_HOUSE_BATTERY_ENTITY) or None
         solar_entry = options.get(CONF_PS_SOLAR_FORECAST) or None
         if solar_entry == PS_SOLAR_NONE:

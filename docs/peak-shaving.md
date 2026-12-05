@@ -3,6 +3,12 @@
 [← Back to the README](../README.md) · [Documentation index](README.md) ·
 [ESS without a GX device](ess-without-gx.md) · [ESS controller design](ess-controller.md)
 
+> [!IMPORTANT]
+> **A plan and notes about one installation, not instructions for yours.** The price plan is optional and off by default. Other hardware, another
+> battery, another country and another grid operator need other values. You act on
+> anything here at your own risk: see
+> [Risks, responsibility and disclaimer](disclaimer.md).
+
 Plan for a new feature, 2026-12-05. It builds on the ESS controller and uses the three
 actions of [ESS without a GX device §5](ess-without-gx.md#5-the-control-model), so
 controlling the Multi depends on the same hardware test (H1).
@@ -302,7 +308,7 @@ it on with *Enable the price plan*; the values are kept while it is off.
 | Charge from the grid up to | 95 % | |
 | Allow charging from the grid | on | Off: the plan only decides when to discharge. |
 | Grid charging power | 500 W | The AC input limit of 9 A leaves room for it. |
-| No grid charging while the other battery discharges | on | Optional rule, on by default but without effect until a power sensor is chosen. Off: the other battery is ignored. It is not applied below the minimum state of charge: then the battery has to be charged. |
+| No grid charging while the other battery discharges | on | Optional rule, off by default (since 1.1.18; it was on in 1.1.17, without effect until a power sensor was chosen). Off: the other battery is ignored. It is not applied below the minimum state of charge: then the battery has to be charged. |
 | Other battery's power | Ferroamp's *Battery Power* (EnergyHub) | Leave empty if there is no other battery. |
 | The other battery discharges when its power is | positive or negative | Check in Home Assistant, §10. Counts above 50 W. |
 | Solar forecast | a Forecast.Solar entry for the panels on the MPPT, or *None* | Optional, since 1.1.18. See [The sun](#the-sun). |

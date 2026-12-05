@@ -934,7 +934,7 @@ def _peak_shaving_schema(solar_entries: Sequence[ConfigEntry] = ()) -> vol.Schem
             vol.Required(
                 CONF_PS_MAX_GRID_CHARGE, default=DEFAULT_PS_MAX_GRID_CHARGE
             ): _number(0, 10000, "W", 10),
-            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=True): BooleanSelector(),
+            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=False): BooleanSelector(),
             vol.Optional(CONF_PS_HOUSE_BATTERY_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="power")
             ),

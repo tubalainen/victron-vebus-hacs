@@ -230,6 +230,7 @@ async def test_other_battery_blocks_charging(
             **{
                 **OPTIONS,
                 CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
                 CONF_PS_HOUSE_BATTERY_DISCHARGING: PS_NEGATIVE,
             }
         ),
@@ -259,7 +260,14 @@ async def test_other_battery_does_not_block_a_needed_charge(
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
     advisor = await _setup(
-        hass, _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE})
+        hass,
+        _entry(
+            **{
+                **OPTIONS,
+                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
+            }
+        ),
     )
     action = hass.states.get(ACTION)
     assert action.state == "charge"
@@ -274,22 +282,17 @@ async def test_other_battery_does_not_block_a_needed_charge(
     assert action.state == "hold"
 
 
+@pytest.mark.parametrize("rule", [{CONF_PS_HOUSE_BATTERY_BLOCK: False}, {}])
 async def test_other_battery_rule_is_optional(
-    hass: HomeAssistant, fake_mk3: FakeMK3
+    hass: HomeAssistant, fake_mk3: FakeMK3, rule: dict[str, bool]
 ) -> None:
-    """With the rule off, the other battery's sensor changes nothing."""
+    """With the rule off, or never turned on, the other battery changes nothing."""
     hass.states.async_set(SOC, "10")
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
     advisor = await _setup(
         hass,
-        _entry(
-            **{
-                **OPTIONS,
-                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
-                CONF_PS_HOUSE_BATTERY_BLOCK: False,
-            }
-        ),
+        _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE, **rule}),
     )
     assert advisor.config.house_battery_entity is None
     action = hass.states.get(ACTION)
@@ -304,7 +307,16 @@ async def test_other_battery_positive_sign(
     hass.states.async_set(SOC, "10")
     hass.states.async_set(HOUSE, "800")
     _set_prices(hass, CHEAP_THEN_DEAR)
-    await _setup(hass, _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE}))
+    await _setup(
+        hass,
+        _entry(
+            **{
+                **OPTIONS,
+                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: True,
+            }
+        ),
+    )
     assert hass.states.get(ACTION).state == "hold"
 
 

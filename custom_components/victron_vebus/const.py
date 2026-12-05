@@ -115,7 +115,8 @@ CONF_PS_MIN_SOC: Final = "ps_min_soc"
 CONF_PS_CHARGE_MAX_SOC: Final = "ps_charge_max_soc"
 CONF_PS_ALLOW_GRID_CHARGE: Final = "ps_allow_grid_charge"
 CONF_PS_MAX_GRID_CHARGE: Final = "ps_max_grid_charge"
-# Another battery on the same grid connection (the house's). Optional rule:
+# Another battery on the same grid connection (the house's). Optional rule,
+# off unless turned on:
 # the Multi's battery is not charged from the grid while that one discharges,
 # unless it has to be (below the minimum state of charge).
 CONF_PS_HOUSE_BATTERY_BLOCK: Final = "ps_house_battery_block"
