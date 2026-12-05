@@ -121,8 +121,8 @@ level or delay for it.
 - **Charge voltage.** The datasheet says 28.8 V ±0.2 V. The manual says 29.2 V ±0.2 V
   as the "standard charging voltage" for every 24 V model, which is the same figure
   as its own over-charge protection level. This design goes by the model-specific
-  datasheet and never by the manual's 29.2 V: the baseline rule allows 28.0–28.6 V
-  (§9.3), which reaches the lower end of the datasheet's range.
+  datasheet and never by the manual's 29.2 V: absorption is set to 28.6 V (§11), the
+  lower end of the datasheet's range and the top of the baseline rule (§9.3).
 - **Storage temperature.** The datasheet says 0–45 °C, the manual 0–60 °C.
 - **Not stated at all:** the per-cell protection thresholds, the over-current trip
   level and delay, the peak (short-time) discharge current (§12), and the balancing
@@ -759,10 +759,10 @@ What the MPPT handles on its own, configured once in VictronConnect:
 
 | Function | How |
 |---|---|
-| Charge voltages | LiFePO4 preset, 28.4 V / 27.0 V (§11). **Must be kept identical to the Multi's by hand**, since no DVCC aligns them. |
+| Charge voltages | 28.6 V / 27.0 V (§11). **Must be kept identical to the Multi's by hand**, since no DVCC aligns them. |
 | Full battery | Reaches absorption/float and throttles PV by itself. No export, no control needed (N2). |
 | Maximum charge current | Its own setting, 30 A |
-| Low temperature | Its own cut-off at 5 °C through VE.Smart Networking with a temperature sensor on the SmartShunt (B4) |
+| Low temperature | Its own cut-off at 5 °C, active only with a temperature sensor on the SmartShunt and VE.Smart Networking (B4). The reference system has no sensor, since its battery space cannot freeze (§11.3). |
 
 How charging is limited without DVCC:
 
@@ -848,9 +848,9 @@ interrupts AC-out 1 (§7.10).
 7. **Save the new settings to a file** and keep it as the reference baseline, for
    example `docs/baseline/multiplus-ii.rvsc` in a private location.
 8. **Configure the MPPT and the SmartShunt** in VictronConnect according to §11.2 and
-   §11.3. Set up VE.Smart Networking and the temperature sensor. Enable **Instant
-   Readout** on both and add them to Home Assistant's Victron BLE integration with
-   their encryption keys (§8.1).
+   §11.3. Set up VE.Smart Networking and, if the battery space can freeze, the
+   temperature sensor. Enable **Instant Readout** on both and add them to Home
+   Assistant's Victron BLE integration with their encryption keys (§8.1).
 9. **Update the notification to the grid operator** if required (§12).
 10. **Reconnect Home Assistant.** Enable the config entry, run *Reconfigure → ESS
     controller*. The preflight (§5.4) includes the baseline check (§9.3), followed by
@@ -949,74 +949,100 @@ a charge voltage of 28.8 V ±0.2 V, 40 A recommended and 250 A max charge curren
 20 V discharge cut-off, and BMS protection at 29.2 V ±0.2 V (over-charge), 20 V
 ±0.24 V (over-discharge) and 0 °C ±5 °C (charging in the cold).
 
+**As set on the reference system (2026-12-05).** The battery is installed, and the
+Multi, the MPPT and the SmartShunt are configured. ESS is postponed: the ESS
+assistant is **not** installed and the grid code is still *None*. In the tables,
+**✓** in the *Set* column means the value was confirmed as set on that date. An empty
+cell means the value is the planned baseline and has not been confirmed against the
+installation.
+
 ### 11.1 MultiPlus-II (VE.Configure)
 
 **General**
 
-| Setting | Value | Note |
-|---|---|---|
-| System frequency | 50 Hz | |
-| AC input current limit | According to the fuse feeding AC-in | Also sets how much the grid can supply in N10 |
-| Ground relay | on | N–PE bond on AC-out in island mode |
-| Dynamic current limiter | off | Generator function |
-| Enable battery monitor | As required by the ESS assistant wizard | Not used by the controller. SoC comes from the SmartShunt. |
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| System frequency | 50 Hz | | |
+| AC input current limit | **9 A** | ✓ | Own choice. Also sets how much the grid can supply in N10: about 2.1 kW. |
+| Ground relay | on | | N–PE bond on AC-out in island mode |
+| Dynamic current limiter | off | | Generator function |
+| Enable battery monitor | As required by the ESS assistant wizard | | Not used by the controller. SoC comes from the SmartShunt. |
+| Battery monitor: charge efficiency | 0.98 | ✓ | Own choice. Only used by the Multi's own battery monitor. |
 
 **Grid**
 
-| Setting | Value | Note |
-|---|---|---|
-| Country / grid code | **EN 50549-1** | Required by ESS. Was *None* before ESS. |
-| AC low/high disconnect and connect, wide frequency range | As set by the grid code | |
-| UPS function | **on** | < 20 ms transfer for the IT loads (§7.10) |
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| Country / grid code | **EN 50549-1** | No: still *None* | Required by ESS. Stays at *None* while ESS is postponed. |
+| AC low/high disconnect and connect, wide frequency range | As set by the grid code | | |
+| UPS function | **on** | | < 20 ms transfer for the IT loads (§7.10) |
 
 **Inverter**
 
-| Setting | Value | Note |
-|---|---|---|
-| Inverter output voltage | 230 V | |
-| PowerAssist | on, boost factor 2.0 | |
-| DC input low shut-down / restart / pre-alarm | 22.4 / 25.0 / 24.0 V | Own choice. Victron: follow the battery maker; restart ≥ 1 V above shut-down. The ESS assistant may apply its own sustain and cut-off levels on top **(verify)**. |
-| Shut-down on SoC | off | Victron: SoC functions need a GX device when there are external chargers |
-| AES | off | |
-| Do not restart after short-circuit | off | |
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| Inverter output voltage | 230 V | | |
+| PowerAssist | on, boost factor 2.0 | | |
+| DC input low shut-down / restart / pre-alarm | 22.4 / 25.0 / 24.0 V | ✓ | Own choice. Victron: follow the battery maker; restart ≥ 1 V above shut-down. The shut-down level is 2.4 V above the BMS's over-discharge protection of 20 V ±0.24 V (§3.1). The ESS assistant may apply its own sustain and cut-off levels on top **(verify)**. |
+| Shut-down on SoC | off | | Victron: SoC functions need a GX device when there are external chargers |
+| AES | off | | |
+| Do not restart after short-circuit | off | | |
 
 **Charger**
 
-| Setting | Value | Note |
-|---|---|---|
-| Enable charger | on | |
-| Lithium batteries | **on** | Victron: "drop-in" batteries with their own BMS |
-| Charge curve | Fixed | Own choice, so that the 2 h is exact |
-| Absorption / float voltage | **28.40 V / 27.00 V** | Victron, 25.6 V LiFePO4. Same as the MPPT. |
-| Maximum absorption time | 2 h | Victron |
-| Repeated absorption | 1 h every 7 days | Helps cell balancing |
-| Storage mode | off (or = float) | Victron |
-| Temperature compensation | 0 | Victron |
-| Charge current | **40 A** | Battery maker's recommendation |
-| Weak AC input | off | |
-| Stop after excessive bulk | off | |
-| Equalisation | off | Never for LiFePO4 |
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| Enable charger | on | | |
+| Lithium batteries | **on** | | Victron: "drop-in" batteries with their own BMS |
+| Charge curve | Fixed | ✓ | Own choice, so that the 2 h is exact |
+| Absorption / float voltage | **28.60 V / 27.00 V** | ✓ | Absorption: the lower end of the battery maker's 28.8 V ±0.2 V (§3.1); Victron's value for 25.6 V LiFePO4 is 28.4 V. Float: Victron. Same as the MPPT. |
+| Maximum absorption time | 2 h | ✓ | Victron |
+| Repeated absorption | 1 h every 7 days | | Helps cell balancing |
+| Storage mode | off (or = float) | | Victron |
+| Temperature compensation | 0 | | Victron |
+| Charge current | **40 A** | ✓ | Battery maker's recommendation |
+| Stop charging at low temperature | below 5 °C | ✓ | Own choice, 5 °C above the battery's lower charge limit (§3.1). Acts on the Multi's own battery temperature reading; whether a sensor is connected to the Multi is not recorded here. |
+| Weak AC input | off | | |
+| Stop after excessive bulk | off | | |
+| Equalisation | off | | Never for LiFePO4 |
 
 **Virtual switch:** not used. No *Ignore AC input* conditions.
 
-**Assistants:** only the **ESS assistant**. Every value from its wizard is recorded in
-the baseline (§9.2, step 5).
+**Assistants:** only the **ESS assistant**, which is not installed yet. Every value
+from its wizard is recorded in the baseline (§9.2, step 5).
 
 **Advanced:** *Solar & wind priority* **off**. It must not be combined with ESS.
 
 ### 11.2 SmartSolar MPPT 100/30 (VictronConnect)
 
-Built-in LiFePO4 preset: 28.4 V absorption with a fixed 2 h, 27.0 V float,
-equalization off, tail current 0 A, temperature compensation off, low-temperature
-cut-off 5 °C (only active over VE.Smart Networking with a temperature source), max
-charge current 30 A, battery voltage fixed at 24 V. VE.Smart Networking with the
-SmartShunt on.
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| Battery voltage | 24 V, fixed | ✓ | |
+| Maximum charge current | 30 A | ✓ | |
+| Absorption / float voltage | **28.60 V / 27.00 V** | ✓ | Same as the Multi. The built-in LiFePO4 preset has 28.4 V. |
+| Absorption time | Fixed, 2 h | ✓ | |
+| Tail current | 0 A (off) | ✓ | |
+| Re-bulk voltage offset | 0.2 V | ✓ | |
+| Equalization | off | ✓ | |
+| Temperature compensation | off | ✓ | |
+| Low-temperature cut-off | 5 °C | ✓ | Only active with a temperature source over VE.Smart Networking. There is none (§11.3), so it is not active. |
+| VE.Smart Networking | on, with the SmartShunt | ✓ | The SmartShunt supplies the battery voltage only |
 
 ### 11.3 SmartShunt (VictronConnect)
 
-Capacity 200 Ah, charged voltage 27.8 V, tail current 4 %, Peukert 1.01, charge
-efficiency 98 %, discharge floor 20 %, Aux input set to temperature with a Victron
-temperature sensor, temperature coefficient 0.5 %/°C. VE.Smart Networking on.
+| Setting | Value | Set | Note |
+|---|---|---|---|
+| Battery capacity | 200 Ah | ✓ | |
+| Charged voltage | 27.8 V | ✓ | Victron |
+| Tail current | 4 % (8 A) | ✓ | Victron |
+| Charged detection time | 3 min | ✓ | Victron |
+| Peukert exponent | 1.01 | ✓ | Victron |
+| Charge efficiency factor | 98 % | ✓ | Victron |
+| Discharge floor | **5 %** | ✓ | Own choice. Victron: 10–20 % unless the battery supplier advises otherwise. |
+| Current threshold | 0.10 A | ✓ | Victron |
+| SoC on reset | Keep SoC | ✓ | |
+| Temperature sensor (Aux input) | none | ✓ | Not fitted: the battery space stays above 10 °C, so it cannot freeze (§8, V7). |
+| VE.Smart Networking | on, with the MPPT | ✓ | Supplies the battery voltage to the MPPT |
 
 ## 12. Open questions
 
