@@ -57,6 +57,17 @@ async def test_write_setpoint_with_write_ram_var_and_data() -> None:
     await client.close()
 
 
+async def test_read_ess_header() -> None:
+    """The record's first word holds the assistant id and its number of words."""
+    client, _ = await _client(_ess_device())
+    assert await client.read_ess_header(0) == 0x0052
+    await client.close()
+    client, _ = await _client(SimulatedMultiPlus())
+    with pytest.raises(VeBusNotSupportedError):
+        await client.read_ess_header(0)
+    await client.close()
+
+
 async def test_write_ess_flags() -> None:
     """Disable charge and feed-in are bits of the second ESS word."""
     client, fake = await _client(_ess_device())

@@ -1389,6 +1389,12 @@ class VeBusClient:
             raise VeBusNotSupportedError(f"No ESS assistant at address {address}")
         return record
 
+    async def read_ess_header(self, address: int) -> int | None:
+        """Read the ID/size word of the ESS record: ``(id << 4) | words``."""
+        record = self._ess_record(address)
+        async with self._at_address(address):
+            return await self._read_ram_raw_locked(record)
+
     async def read_ess(self, address: int) -> EssState:
         """Read the setpoint and flags of the ESS assistant at an address."""
         record = self._ess_record(address)
