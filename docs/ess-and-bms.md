@@ -130,6 +130,14 @@ yourself as a Home Assistant automation that sets the number, and you are respon
 for what it does. The Multi's own battery protection (sustain, low battery) always
 takes priority.
 
+The planned [ESS controller](ess-controller.md) is meant to calculate the setpoint
+itself. It is a design draft and is not built. In that design you choose a profile
+that describes the installation and pick its input entities (for example a battery
+monitor's state of charge and voltage) in *Reconfigure*; what each profile needs is in
+its §5.2 and §5.3. Parts of the draft are overridden by
+[ESS without a GX device](ess-without-gx.md), so it may change before it is built.
+Until it exists, nothing here needs a battery monitor or a solar charger.
+
 ### The entities
 
 - **ESS grid setpoint:** positive takes power from the grid, negative feeds power
@@ -171,6 +179,36 @@ takes priority.
   phase master. With both on, the Multi goes to passthru.
 - Battery protection in the Multi (sustain, low battery) always takes priority over
   the setpoint.
+
+### When control turns itself off
+
+Since 1.1.16 an MK3 reconnect or a restart of the Multi turns *ESS external control*
+off, and it stays off until someone turns it on. An automation that expects the control
+to stay on doesn't get that any more. Listen for the `victron_vebus_reset` event and
+let it tell you:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: victron_vebus_reset
+    event_data:
+      ess_control_stopped: true
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: "Victron: ESS external control was turned off"
+      message: >
+        Reason: {{ trigger.event.data.reason }}.
+        Check the Multi, then turn the control on again.
+```
+
+`reason` is `reconnected` or `device_restarted`. Without the `event_data` filter the
+automation also runs for resets while the control was off.
+
+An automation can turn the switch on again by itself instead. That removes the
+protection this reset gives: after a restart the Multi's ESS setpoint and flags are
+back at their defaults, and nobody has looked at why it restarted. A notification is
+the safer choice; turning it on automatically is your decision and your responsibility.
 
 ## Battery operational limits (advanced, experimental)
 

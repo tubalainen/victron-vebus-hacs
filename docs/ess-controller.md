@@ -23,6 +23,10 @@
 > action (two flags and a setpoint); and H1 (§9.4) is replaced by its §7. The price
 > layer of §13.1 is planned in **[Peak shaving on price](peak-shaving.md)**.
 >
+> **2026-12-05 (later):** the owner waits with ESS until the summer of 2027: there is
+> little sun in winter. The ESS assistant is not installed and the hardware tests are
+> not run until then.
+>
 > **Goal:** run a MultiPlus-II in ESS mode without a GX device, behaving towards the
 > rest of the house as **a load on one phase**. The integration takes over the part of
 > Venus OS (`hub4control` + DVCC) that *calculates* the ESS setpoint. The VE.Bus side
