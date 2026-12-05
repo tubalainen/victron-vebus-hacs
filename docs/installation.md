@@ -132,6 +132,7 @@ Victron's instructions, and is not covered here.
 
 | Updating to | What you must do | What is new, and off until you turn it on | What behaves differently by itself |
 |---|---|---|---|
+| **1.1.19** | Nothing | – | Nothing: a documentation release |
 | **1.1.18** | Nothing | The price plan's solar forecast and solar charger's power | The price plan's rule for a second battery is off by default in a new setup. If you saved the price plan's options in 1.1.17, your choice is kept |
 | **1.1.17** | Nothing | The price plan (*Peak shaving on price*) | *Configure* opens a menu also with *Monitor only* |
 | **1.1.16** | Nothing, unless an automation expects *ESS external control* to stay on: see [When control turns itself off](ess-and-bms.md#when-control-turns-itself-off) | – | Turning ESS external control off writes the hold setpoint instead of 0 W. An MK3 reconnect or a restart of the Multi turns the control off. While the control is on, changing or saving a setting is refused |
