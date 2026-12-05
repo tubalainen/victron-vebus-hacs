@@ -85,6 +85,7 @@
         "title": "Victron VE.Bus",
         "menu_options": {
           "settings": "Integration settings",
+          "peak_shaving": "Peak shaving on price (advice only)",
           "actions": "Device actions (restart, mode, grid charging, charger settings…)"
         }
       },
@@ -167,12 +168,49 @@
         "data": {
           "acknowledge": "I understand the risks"
         }
+      },
+      "peak_shaving": {
+        "title": "Peak shaving on price",
+        "description": "Makes a plan from the prices of a Nord Pool sensor: when the battery would be charged from the grid, held, or carry the loads. **Advice only: nothing is sent to the Multi.** The plan is shown by the *Price plan* sensors. It is on once a price sensor is chosen; clear that field to turn it off.\n\nAll amounts are in the currency and unit of the price sensor (for example SEK/kWh or Öre/kWh).",
+        "data": {
+          "ps_price_entity": "Price sensor",
+          "ps_price_multiplier": "Price multiplier",
+          "ps_price_adder": "Added cost per kWh",
+          "ps_soc_entity": "Battery state of charge",
+          "ps_battery_capacity": "Battery capacity",
+          "ps_battery_cost": "Battery cost per kWh",
+          "ps_efficiency": "Round-trip efficiency",
+          "ps_min_soc": "Minimum state of charge",
+          "ps_charge_max_soc": "Charge from the grid up to",
+          "ps_allow_grid_charge": "Allow charging from the grid",
+          "ps_max_grid_charge": "Grid charging power",
+          "ps_house_battery_entity": "Other battery's power (optional)",
+          "ps_house_battery_discharging": "The other battery discharges when its power is"
+        },
+        "data_description": {
+          "ps_price_entity": "A sensor of the HACS integration custom-components/nordpool, which lists the prices in the attributes raw_today and raw_tomorrow.",
+          "ps_price_multiplier": "What a kWh costs is spot price × multiplier + added cost. Use 1 when the sensor already includes VAT (that integration's default), 1.25 for 25 % VAT when it doesn't.",
+          "ps_price_adder": "Costs per kWh on top of the spot price that the sensor doesn't include: energy tax, the grid fee per kWh, the supplier's surcharge. The losses of a cycle are bought at the full price, so leaving this at 0 makes cycling look better than it is.",
+          "ps_soc_entity": "For example the state of charge of a SmartShunt. The Multi's own value misses a solar charger's current.",
+          "ps_battery_capacity": "Nominal energy, for example 25.6 V × 200 Ah = 5.12 kWh.",
+          "ps_battery_cost": "The wear of taking one kWh out of the battery. Victron's formula: battery price / (cycle life × capacity in kWh). Don't enter 0.",
+          "ps_efficiency": "Grid → battery → loads. No Victron figure exists for the whole trip; 75 % is an assumption until it has been measured.",
+          "ps_min_soc": "The plan never discharges below this.",
+          "ps_charge_max_soc": "Grid charging stops here.",
+          "ps_allow_grid_charge": "Off: the plan only decides when the battery may discharge.",
+          "ps_max_grid_charge": "AC power used for charging in the plan.",
+          "ps_house_battery_entity": "The power sensor of another battery on the same grid connection, for example the house's. While that battery discharges, a planned grid charge is shown as hold.",
+          "ps_house_battery_discharging": "Check the sign in your installation: look at the sensor while that battery discharges."
+        }
       }
     },
     "error": {
       "acknowledge_required": "Confirm that you understand the risks to continue.",
       "invalid_value": "Invalid value: {error}",
-      "command_failed": "The device did not accept the command: {error}"
+      "command_failed": "The device did not accept the command: {error}",
+      "ps_required": "Needed when a price sensor is chosen.",
+      "ps_price_entity_not_supported": "This sensor has no raw_today attribute with prices.",
+      "ps_soc_limits": "Must not be below the minimum state of charge."
     },
     "abort": {
       "action_done": "{result}"
@@ -505,6 +543,66 @@
             "name": "Settings"
           }
         }
+      },
+      "ps_action": {
+        "name": "Price plan action",
+        "state": {
+          "self_consume": "Self-consume",
+          "hold": "Hold",
+          "charge": "Charge"
+        },
+        "state_attributes": {
+          "planned_action": {
+            "name": "Planned action",
+            "state": {
+              "self_consume": "Self-consume",
+              "hold": "Hold",
+              "charge": "Charge"
+            }
+          },
+          "charge_blocked": {
+            "name": "Charging blocked by the other battery"
+          },
+          "problem": {
+            "name": "Problem",
+            "state": {
+              "no_prices": "No prices",
+              "no_soc": "No state of charge"
+            }
+          },
+          "load_forecast": {
+            "name": "Load forecast",
+            "state": {
+              "statistics": "Statistics",
+              "present_power": "Present power",
+              "none": "None"
+            }
+          },
+          "plan_made": {
+            "name": "Plan made"
+          },
+          "plan": {
+            "name": "Plan"
+          }
+        }
+      },
+      "ps_target_soc": {
+        "name": "Price plan target state of charge"
+      },
+      "ps_price": {
+        "name": "Price plan price"
+      },
+      "ps_break_even_price": {
+        "name": "Price plan break-even price"
+      },
+      "ps_estimated_saving": {
+        "name": "Price plan estimated saving"
+      },
+      "ps_next_charge": {
+        "name": "Price plan next charge"
+      },
+      "ps_next_discharge": {
+        "name": "Price plan next discharge"
       }
     },
     "binary_sensor": {
@@ -531,6 +629,24 @@
       },
       "virtual_switch": {
         "name": "Virtual switch"
+      },
+      "ps_prices_ok": {
+        "name": "Price plan prices OK",
+        "state_attributes": {
+          "problem": {
+            "name": "Problem",
+            "state": {
+              "no_prices": "No prices",
+              "no_soc": "No state of charge"
+            }
+          },
+          "slots": {
+            "name": "Slots"
+          },
+          "last_slot": {
+            "name": "Last slot"
+          }
+        }
       }
     },
     "event": {
@@ -1035,6 +1151,12 @@
       "options": {
         "monitor": "Monitor only (recommended)",
         "monitor_and_control": "Monitor and control"
+      }
+    },
+    "ps_house_battery_discharging": {
+      "options": {
+        "positive": "Positive",
+        "negative": "Negative"
       }
     }
   }

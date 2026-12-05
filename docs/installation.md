@@ -66,3 +66,8 @@ the integration uses only the path it is configured with.
 
 Monitoring or control is not an option here: it is chosen when the integration is
 added, or with *Reconfigure*.
+
+*Configure* opens a menu: *Integration settings* (the table above), *Peak shaving on
+price* (since 1.1.17: a price plan shown as advice, see
+[Peak shaving on price](peak-shaving.md#11-phase-0-as-built)) and, with *Monitor and
+control*, the device actions.

@@ -170,6 +170,32 @@
         "state": {
           "0": "mdi:content-save-check-outline"
         }
+      },
+      "ps_action": {
+        "default": "mdi:battery-clock",
+        "state": {
+          "self_consume": "mdi:battery-arrow-down",
+          "hold": "mdi:battery-lock",
+          "charge": "mdi:battery-charging"
+        }
+      },
+      "ps_target_soc": {
+        "default": "mdi:battery-clock-outline"
+      },
+      "ps_price": {
+        "default": "mdi:cash"
+      },
+      "ps_break_even_price": {
+        "default": "mdi:scale-balance"
+      },
+      "ps_estimated_saving": {
+        "default": "mdi:piggy-bank-outline"
+      },
+      "ps_next_charge": {
+        "default": "mdi:battery-charging-outline"
+      },
+      "ps_next_discharge": {
+        "default": "mdi:battery-arrow-down-outline"
       }
     },
     "binary_sensor": {
@@ -201,6 +227,12 @@
         "default": "mdi:toggle-switch-variant-off",
         "state": {
           "on": "mdi:toggle-switch-variant"
+        }
+      },
+      "ps_prices_ok": {
+        "default": "mdi:cash-check",
+        "state": {
+          "off": "mdi:cash-remove"
         }
       }
     },

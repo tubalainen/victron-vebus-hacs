@@ -60,6 +60,7 @@ async def async_get_config_entry_diagnostics(
                 else None
             ),
         },
+        "peak_shaving": runtime.advisor.as_dict() if runtime.advisor else None,
         "battery_limits_enabled": coordinator.battery_limits_enabled,
         "interface_flags_supported": client.interface_flags_supported,
         "keep_awake": coordinator.keep_awake,

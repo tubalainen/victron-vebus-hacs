@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import VeBusConfigEntry, VeBusCoordinator
 from .entity import VeBusEntity
+from .peak_shaving.entity import peak_shaving_binary_sensors
 from .vebus import RamVar, Setting, SettingFlag
 from .vebus.models import VeBusState
 
@@ -120,11 +121,15 @@ async def async_setup_entry(
 ) -> None:
     """Set up VE.Bus binary sensors."""
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(
+    entities: list[BinarySensorEntity] = [
         VeBusBinarySensor(coordinator, description)
         for description in BINARY_SENSORS
         if description.exists_fn(coordinator)
-    )
+    ]
+    advisor = entry.runtime_data.advisor
+    if advisor is not None:
+        entities.extend(peak_shaving_binary_sensors(coordinator, advisor))
+    async_add_entities(entities)
 
 
 class VeBusBinarySensor(VeBusEntity, BinarySensorEntity):

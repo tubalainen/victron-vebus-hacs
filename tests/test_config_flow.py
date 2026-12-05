@@ -401,11 +401,16 @@ async def test_reconfigure_to_control_and_back(
 async def test_options_flow(
     hass: HomeAssistant, fake_mk3: FakeMK3, config_entry: MockConfigEntry
 ) -> None:
-    """Monitoring only goes straight to the settings; no battery limit option."""
+    """Monitoring only has no device actions and no battery limit option."""
     config_entry.add_to_hass(hass)
     with patch("custom_components.victron_vebus.async_setup_entry", return_value=True):
         await hass.config_entries.async_setup(config_entry.entry_id)
         result = await hass.config_entries.options.async_init(config_entry.entry_id)
+        assert result["type"] is FlowResultType.MENU
+        assert result["menu_options"] == ["settings", "peak_shaving"]
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "settings"}
+        )
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "settings"
         assert CONF_ENABLE_BATTERY_LIMITS not in result["data_schema"].schema

@@ -98,3 +98,36 @@ RANGES_RETRY_INTERVAL: Final = 300
 # Battery limits not sent for this long raise a repair issue (the Multi
 # stops charging and inverting after 5 minutes without them).
 BATTERY_LIMITS_STALE: Final = 120
+
+# Peak shaving on price, phase 0: a plan shown as advice, nothing is
+# controlled (docs/peak-shaving.md). On when the price entity, the state of
+# charge entity, the capacity and the battery cost are set.
+CONF_PS_PRICE_ENTITY: Final = "ps_price_entity"
+CONF_PS_SOC_ENTITY: Final = "ps_soc_entity"
+CONF_PS_PRICE_MULTIPLIER: Final = "ps_price_multiplier"
+CONF_PS_PRICE_ADDER: Final = "ps_price_adder"
+CONF_PS_CAPACITY: Final = "ps_battery_capacity"
+CONF_PS_BATTERY_COST: Final = "ps_battery_cost"
+CONF_PS_EFFICIENCY: Final = "ps_efficiency"
+CONF_PS_MIN_SOC: Final = "ps_min_soc"
+CONF_PS_CHARGE_MAX_SOC: Final = "ps_charge_max_soc"
+CONF_PS_ALLOW_GRID_CHARGE: Final = "ps_allow_grid_charge"
+CONF_PS_MAX_GRID_CHARGE: Final = "ps_max_grid_charge"
+# Another battery on the same grid connection (the house's): the Multi's
+# battery is not charged from the grid while that one discharges.
+CONF_PS_HOUSE_BATTERY_ENTITY: Final = "ps_house_battery_entity"
+CONF_PS_HOUSE_BATTERY_DISCHARGING: Final = "ps_house_battery_discharging"
+PS_POSITIVE: Final = "positive"
+PS_NEGATIVE: Final = "negative"
+PS_OPTION_PREFIX: Final = "ps_"
+
+DEFAULT_PS_EFFICIENCY: Final = 75
+DEFAULT_PS_MIN_SOC: Final = 20
+DEFAULT_PS_CHARGE_MAX_SOC: Final = 95
+DEFAULT_PS_MAX_GRID_CHARGE: Final = 500
+# The other battery counts as discharging above this power (W).
+PS_HOUSE_BATTERY_THRESHOLD: Final = 50
+# The load forecast is the average per hour of the day over this many days.
+PS_LOAD_HISTORY_DAYS: Final = 14
+# The plan is made again when the state of charge has moved this far (%).
+PS_REPLAN_SOC_CHANGE: Final = 2.0

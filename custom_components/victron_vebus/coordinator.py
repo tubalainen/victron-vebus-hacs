@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 import time
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -66,6 +67,9 @@ from .vebus.const import (
 )
 from .vebus.models import BatteryLimits
 
+if TYPE_CHECKING:
+    from .peak_shaving.advisor import PeakShavingAdvisor
+
 # Settings that control entities may change; their ranges are needed.
 WRITABLE_SETTINGS = (
     # Flag settings: their maximum is the mask of supported bits.
@@ -106,6 +110,8 @@ class VeBusRuntimeData:
     client: VeBusClient
     coordinator: VeBusCoordinator
     platforms: list[Platform]
+    # The price plan shown as advice, when it is set up in the options.
+    advisor: PeakShavingAdvisor | None = None
 
 
 type VeBusConfigEntry = ConfigEntry[VeBusRuntimeData]

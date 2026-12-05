@@ -28,6 +28,7 @@ from .coordinator import (
     VeBusRuntimeData,
 )
 from .entity import device_identifier, system_device_info
+from .peak_shaving.advisor import make_advisor
 from .services import async_setup_services
 from .vebus import VeBusClient, VeBusError
 
@@ -104,8 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: VeBusConfigEntry) -> boo
     coordinator.system_device_id = device.id
     _async_remove_old_entities(hass, coordinator)
     platforms = _platforms(entry)
+    # The price plan (advice only), when it is set up in the options.
+    advisor = make_advisor(hass, coordinator, entry.options)
     entry.runtime_data = VeBusRuntimeData(
-        client=client, coordinator=coordinator, platforms=platforms
+        client=client, coordinator=coordinator, platforms=platforms, advisor=advisor
     )
     entry.async_on_unload(client.close)
 
@@ -120,6 +123,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: VeBusConfigEntry) -> boo
 
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
     coordinator.async_start()
+    if advisor is not None:
+        advisor.async_start()
+        entry.async_on_unload(advisor.async_stop)
     return True
 
 

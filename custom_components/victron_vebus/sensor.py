@@ -41,6 +41,7 @@ from .const import (
 from .coordinator import VeBusConfigEntry, VeBusCoordinator
 from .energy import EnergyCounter
 from .entity import VeBusEntity, async_add_when_ready
+from .peak_shaving.entity import peak_shaving_sensors
 from .vebus import (
     AlarmState,
     ChargeState,
@@ -883,6 +884,9 @@ async def async_setup_entry(
     )
     if entry.options.get(CONF_ENABLE_CONTROLS, False):
         entities.append(VeBusUnsavedSensor(coordinator, UNSAVED_CHANGES))
+    advisor = entry.runtime_data.advisor
+    if advisor is not None:
+        entities.extend(peak_shaving_sensors(coordinator, advisor))
     phases = coordinator.identity.phases
     multi_phase = len(phases) > 1
     phase_descriptions = (

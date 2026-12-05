@@ -12,6 +12,9 @@ How the code is organised:
 
 - **`custom_components/victron_vebus/vebus/`:** the protocol package. It has no Home
   Assistant imports and is type checked in strict mode.
+- **`custom_components/victron_vebus/peak_shaving/`:** the price plan. `prices.py`,
+  `planner.py` and `forecast.py` are pure calculation without Home Assistant imports;
+  `advisor.py` and `entity.py` connect them to Home Assistant.
 - **`tests/vebus/simulator.py`:** a scripted MK3 with a MultiPlus-II behind it. Both the
   protocol tests and the Home Assistant tests use it.
 
