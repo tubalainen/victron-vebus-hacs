@@ -9,9 +9,13 @@
 > the pure logic and tests. Its result decides the release behaviour (§7.3).
 >
 > **2026-12-05:** the battery is installed and configured; ESS is **postponed** and the
-> Multi runs without the ESS assistant (§11). Victron's documentation was checked:
-> ESS requires a GX device, and the disable-feed-in flag also stops battery discharge
-> (§12). Both must be resolved before H1.
+> Multi runs without the ESS assistant (§11). Victron's documentation was then read in
+> full: see **[ESS without a GX device](ess-without-gx.md)**. It confirms the approach
+> (Victron documents ESS mode 3 over the MK3, unsupported) and **overrides this
+> document** in three places: `ess_disable_feed_in` is not kept on (it stops the
+> battery from discharging) but becomes the HOLD actuator; the controller outputs an
+> action (two flags and a setpoint); and H1 (§9.4) is replaced by its §7. The price
+> layer of §13.1 is planned in **[Peak shaving on price](peak-shaving.md)**.
 >
 > **Goal:** run a MultiPlus-II in ESS mode without a GX device, behaving towards the
 > rest of the house as **a load on one phase**. The integration takes over the part of
@@ -1045,20 +1049,16 @@ about DC-coupled feed-in on the GX device).
 
 ## 12. Open questions
 
-- **ESS without a GX device is not supported by Victron.** "ESS requires at least: …
-  one GX device, such as the Cerbo GX or Ekrano GX" ([ESS introduction
-  §2.6](https://www.victronenergy.com/media/pg/Energy_Storage_System/en/ess-introduction-and-features.html)).
-  Options: add a GX device (everything the owner wants is then in Victron's manual:
-  no feed-in, "DC-coupled PV - feed in excess" off, minimum SoC, DVCC), or keep the
-  MK3 approach and accept that it is outside Victron's support (H1).
-- **Disable feed-in also stops discharge.** Victron on `/Hub4/DisableFeedIn`: "1:
-  Inverter will not feed power into the grid and the battery will not discharge" ([ESS
-  mode 2 and 3](https://www.victronenergy.com/live/ess:ess_mode_2_and_3)). The design
-  keeps `ess_disable_feed_in` on at all times (§2, S1) and still expects the battery to
-  supply AC-out. If the MK3 flag (AssistantRAM bit 1) behaves the same way, no feed-in
-  must instead come from the setpoint clamp alone (`grid_target_w` ≥ 30 W) and, if the
-  wizard offers it, "Only critical loads" ("the battery supplies only the loads on the
-  AC-Out", ESS configuration §5.6). Test in H1.
+- **ESS without a GX device is not supported by Victron**, but the control path over
+  the MK3 is documented by Victron. The sources, the alternatives and the reasons for
+  the choice are in [ESS without a GX device](ess-without-gx.md).
+- **Disable feed-in also stops discharge** (resolved by reading, to be confirmed in
+  H1). Victron: "1: … the inverter will not feed power into the grid and the battery
+  will not discharge." The flag is therefore the HOLD actuator, and "no export" rests
+  on the setpoint never being negative: [ESS without a GX device](ess-without-gx.md)
+  §3.3, §5 and §6.
+- Whether the assistant feeds in excess solar when the battery is full, without a GX
+  device to switch that off ([ESS without a GX device](ess-without-gx.md) §6, T9).
 - Which grid code the grid operator requires (the choice is locked once sent).
 - Dynamic cut-off values for discharging to 5 % SoC (§11.1.1): no Victron values;
   needs a discharge log.
@@ -1088,6 +1088,9 @@ about DC-coupled feed-in on the GX device).
 ## 13. Future work (noted, not designed yet)
 
 ### 13.1 Smart charging: spot price and house surplus
+
+**The spot price part now has a plan: [Peak shaving on price](peak-shaving.md).** The
+notes below are the original outline.
 
 An optional layer **on top of** the ESS logic that decides *when* to charge the
 Multi's battery, and from what:
