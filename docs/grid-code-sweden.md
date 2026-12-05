@@ -4,8 +4,9 @@
 > integration can't read or write the grid code (it isn't reachable over the MK3).
 > Every statement names its source. Statements by forum users are marked as such and
 > are not Victron's. Where a line is a reading of the sources and not a quote, it says
-> so. **What the grid operator accepts is the operator's decision**; this page only
-> collects what to ask and what to compare.
+> so. **What the grid operator accepts is the operator's decision**; this page
+> collects what to ask, what to compare, and the settings that follow from the
+> owner's answers.
 
 The installation: one MultiPlus-II 24/3000/70-32 on a single phase behind a three-phase
 connection, no GX device, **no export wanted**. The goal is only to let the battery and
@@ -29,8 +30,10 @@ the solar carry the loads while the grid is connected, so that less is imported
   not found in any source.
 - **Notification:** the operator's own pages contradict each other on whether a
   battery that never feeds in must be notified (§6).
-- **To do before the ESS assistant is installed:** ask the grid operator in writing
-  (§7).
+- **The owner's answers (2026-12-05)** to the questions in §7: no notification,
+  *Europe: EN50549-1:2019* with the protection values changed to the Swedish ones, the
+  unit's own loss-of-mains detection, no documentation of the zero export. The values
+  to enter are in §8.
 
 ## 2. What Victron says
 
@@ -180,9 +183,7 @@ Ellevio's route for a notification: an authorised installer files it in the
 installers' web; "Om anmälan gäller enbart batterilager behöver installatören även
 bifoga en ALP-blankett." ([ellevio-batt]).
 
-## 7. What to ask the grid operator
-
-In writing, before the ESS assistant is installed:
+## 7. The questions for the grid operator, and the answers
 
 1. Must a battery inverter that runs in parallel with the grid on one phase
    (MultiPlus-II 24/3000/70-32, 2,4 kW, on Rikta Rätt), set never to feed in, be
@@ -195,9 +196,64 @@ In writing, before the ESS assistant is installed:
    external device required?
 4. Does zero export need to be documented as a "limitation", and how?
 
-Until that is answered, the Multi stays as it is: no ESS assistant, grid code *None*.
+**Answers given by the owner on 2026-12-05:** 1 no; 2 yes (the entry is accepted and
+the protection values are to be changed); 3 yes (the unit's own detection is accepted);
+4 no. No document from the operator is recorded here, so this page can't show them as
+the operator's written answers. They are what the settings in §8 rest on.
 
-## 8. Not found
+## 8. The settings that follow
+
+For the *Grid* tab and the *European grid code settings* tab in VE Configure. The
+levels are entered in % of Un (230 V). The names in the second column are the ones in
+the certificate's parameter table ([Kiwa 24-105-01][cert-24], column "Parameter name in
+the generating unit") and in a user's export of the tab ([zebban]); VE Configure's own
+labels may differ slightly. Victron's manual doesn't describe these fields
+([VEConfigure manual, grid settings][vec-grid]). Changing them needs the grid code
+password (§2).
+
+| Setting | Value | From |
+|---|---|---|
+| Country / grid code standard | **Europe: EN50549-1:2019** | Answer 2; the entry certified for this model (§4) |
+| AC input | **Above selected gridcode plus LOM B (compliant)** | Answer 3; "all grid codes use Type B" ([lom]) |
+| Use AUX1 as disable FeedIn signal | **off** (the default is on) | Nothing is wired to AUX1 ([ESS without a GX device](ess-without-gx.md) §8) |
+
+**A. Protection (the ALP values of §5).**
+
+| Setting | Value | Default | Swedish value it stands for |
+|---|---|---|---|
+| Over voltage stage 1 (U>) | **110 % Un, 60 s** | 115 % Un, 0,5 s | 253,0 V for 60 s |
+| Over voltage stage 2 (U>>) | **115 % Un, 0,2 s** | 120 % Un, 0,2 s | 264,5 V for 0,2 s |
+| Under voltage stage 1 (U<) | **85 % Un, 0,2 s** | 85 % Un, 0,5 s | 195,5 V for 0,2 s |
+| Over frequency stage 1 (f>) | **51,5 Hz, 0,5 s** | 52,70 Hz, 30 s | > 51,5 Hz for 0,5 s |
+| Under frequency stage 1 (f<) | **47,5 Hz, 0,5 s** | 47,50 Hz, 30 s | < 47,5 Hz for 0,5 s |
+| Rise-in-voltage protection (10-minute mean) | 110 % Un (leave) | 110 % Un | No Swedish row |
+| Under voltage stage 2, under and over frequency stage 2 | leave (80 % Un / 0,2 s; 47,00 Hz / 0,2 s; 53,00 Hz / 0,2 s) | – | No Swedish rows. Each lies beyond its stage 1, which now trips at least as fast |
+| Protection against islanding, 2,5 Hz/s | no setting | – | Answer 3 |
+
+All values are inside the configurable ranges of §5. Putting the 60 s stage in stage 1
+and the 0,2 s stage in stage 2 follows the ranges (stage 1 allows up to 200 s, stage 2
+up to 6,5 s) and is what the user's export shows; it is a reading, not a Victron
+instruction.
+
+**B. Frequency response and connection (EIFS 2018:2 chapter 3, page 3 of the form).**
+These rows are about power fed into the grid. Answer 2 was about the protection
+values, so whether to change these is not settled by it; they are listed so the
+difference is known.
+
+| Setting | Swedish value | Default | Range |
+|---|---|---|---|
+| Start freq f> (power reduction at overfrequency) | 50,5 Hz | 50,2 Hz | 50–55 Hz |
+| Droop f> | 8 % | 5 % | 1–12,5 % |
+| Connect and re-connect: low / high frequency | 47,5 / 50,1 Hz | 49,5 / 50,1 Hz (connect), 49,5 / 50,2 Hz (re-connect) | 45–50 / 50–55 Hz |
+| Connect and re-connect: waiting time | 180 s | 60 s | 15–1200 s |
+| Power ramp | 600 s (10 % per minute) | re-connect 600 s; connect disabled | 0–1200 s |
+
+After *Send settings*: read the settings back, export them to a file, and note the
+values in the [baseline](ess-controller.md#1111-for-ess-later-not-sent). The rest of
+the steps before and after the ESS assistant are in
+[ESS without a GX device](ess-without-gx.md) §8.
+
+## 9. Not found
 
 - A Swedish entry in VE Configure, or any Victron statement about which entry to use
   in Sweden or how the Swedish values deviate from the European defaults.
@@ -208,12 +264,12 @@ Until that is answered, the Multi stays as it is: no ESS assistant, grid code *N
 - The text of ALP (behind a login) and of SS-EN 50549-1 with any Swedish annex
   (behind a paywall). The Swedish values above are from the forms that cite them.
 
-## 9. Sources
+## 10. Sources
 
 Victron Energy: [ESS manual, configuration][ess-conf], [system design][ess-design],
 [safety instructions][ess-safety]; [VE.Bus grid codes and loss of mains
 detection][lom]; [MultiPlus-II manual][mp2-pdf]; [VEConfigure manual, demo
-mode][vec-demo]; [VictronConnect configuration guide for VE.Bus products][vc-guide];
+mode][vec-demo] and [grid settings][vec-grid]; [VictronConnect configuration guide for VE.Bus products][vc-guide];
 [change log][vc-beta]; certificates [24-105-01][cert-24], [19-183-02][cert-19],
 [20-128-02][cert-62116], [20-065-02][cert-dk] from the [product page][mp2-page].
 
@@ -234,6 +290,7 @@ User posts on Victron's forums, as evidence only: [2019][sw-2019], [2023][sw-202
 [mp2-pdf]: https://www.victronenergy.com/upload/documents/MultiPlus-II_230V/32424-MultiPlus-II___Quattro-II-pdf-en.pdf
 [mp2-page]: https://www.victronenergy.com/inverters-chargers/multiplus-ii
 [vec-demo]: https://www.victronenergy.com/media/pg/VEConfigure_Manual/en/demo-mode-menu-option---fake-target-with-full-options-.html
+[vec-grid]: https://www.victronenergy.com/media/pg/VEConfigure_Manual/en/grid-settings.html
 [vc-guide]: https://www.victronenergy.com/media/pg/VictronConnect_configuration_guide_for_VE.Bus_products/en/description-of-settings.html
 [vc-beta]: https://www.victronenergy.com/live/victronconnect:beta
 [cert-24]: https://www.victronenergy.com/upload/documents/Certificate-ESS-EN-50549-1-EN-50549-10-MultiPlus-II-(GX)-24V-3kV-48V-3kV-4,5kV-5kV-6.5kV.pdf
