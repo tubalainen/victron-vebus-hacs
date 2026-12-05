@@ -100,8 +100,10 @@ RANGES_RETRY_INTERVAL: Final = 300
 BATTERY_LIMITS_STALE: Final = 120
 
 # Peak shaving on price, phase 0: a plan shown as advice, nothing is
-# controlled (docs/peak-shaving.md). On when the price entity, the state of
-# charge entity, the capacity and the battery cost are set.
+# controlled (docs/peak-shaving.md). Optional: off unless enabled, and then
+# it needs the price entity, the state of charge entity, the capacity and the
+# battery cost.
+CONF_PS_ENABLED: Final = "ps_enabled"
 CONF_PS_PRICE_ENTITY: Final = "ps_price_entity"
 CONF_PS_SOC_ENTITY: Final = "ps_soc_entity"
 CONF_PS_PRICE_MULTIPLIER: Final = "ps_price_multiplier"
@@ -113,8 +115,10 @@ CONF_PS_MIN_SOC: Final = "ps_min_soc"
 CONF_PS_CHARGE_MAX_SOC: Final = "ps_charge_max_soc"
 CONF_PS_ALLOW_GRID_CHARGE: Final = "ps_allow_grid_charge"
 CONF_PS_MAX_GRID_CHARGE: Final = "ps_max_grid_charge"
-# Another battery on the same grid connection (the house's): the Multi's
-# battery is not charged from the grid while that one discharges.
+# Another battery on the same grid connection (the house's). Optional rule:
+# the Multi's battery is not charged from the grid while that one discharges,
+# unless it has to be (below the minimum state of charge).
+CONF_PS_HOUSE_BATTERY_BLOCK: Final = "ps_house_battery_block"
 CONF_PS_HOUSE_BATTERY_ENTITY: Final = "ps_house_battery_entity"
 CONF_PS_HOUSE_BATTERY_DISCHARGING: Final = "ps_house_battery_discharging"
 PS_POSITIVE: Final = "positive"

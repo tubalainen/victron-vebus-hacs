@@ -202,10 +202,11 @@ fail-safe level (inputs, link, watchdog)      can force HOLD or release
 **With Ferroamp in the house (profile B):** charging the Multi's battery raises the
 house's load. If Ferroamp's battery answers that by discharging, energy only moves
 from one battery to the other, with losses. The owner's rule (2026-12-05): **no grid
-charging while the house's battery discharges.** Grid charging is therefore allowed
-only while Ferroamp's battery is charging or idle (the same condition as for the
-surplus, design §6.3, V5); otherwise the slot is executed as `hold`. Phase 0 already
-shows this: the action sensor says `hold` with the attribute *charge blocked* (§11).
+charging while the house's battery discharges, unless it has to be charged**, and the
+rule is an option that can be switched off. Grid charging is therefore allowed only
+while Ferroamp's battery is charging or idle (the same condition as for the surplus,
+design §6.3, V5); otherwise the slot is executed as `hold`. Below the minimum state of
+charge the rule doesn't apply. Phase 0 already shows this: the action sensor says `hold` with the attribute *charge blocked* (§11).
 Ferroamp's battery follows a price strategy of its own; whether the two should be
 coordinated further is open (§10).
 
@@ -281,10 +282,12 @@ It works with *Monitor only* too, and without the ESS assistant.
 ### Setting it up
 
 *Settings → Devices & services → Victron VE.Bus → Configure → Peak shaving on price*.
-The plan is on once a price sensor is chosen; clear that field to turn it off.
+**It is optional and off by default.** Nothing else in the integration needs it. Turn
+it on with *Enable the price plan*; the values are kept while it is off.
 
 | Field | Value for this installation | Notes |
 |---|---|---|
+| Enable the price plan | on | Off: no plan, and the sensors below are not created. |
 | Price sensor | the Nord Pool sensor (SE3) | Must have the attribute `raw_today`. |
 | Price multiplier | 1 if the sensor includes VAT, else 1.25 | The HACS integration includes VAT by default. |
 | Added cost per kWh | energy tax + grid fee per kWh + surcharge | In the sensor's currency and unit. See §3. |
@@ -296,7 +299,8 @@ The plan is on once a price sensor is chosen; clear that field to turn it off.
 | Charge from the grid up to | 95 % | |
 | Allow charging from the grid | on | Off: the plan only decides when to discharge. |
 | Grid charging power | 500 W | The AC input limit of 9 A leaves room for it. |
-| Other battery's power | Ferroamp's *Battery Power* (EnergyHub) | Optional. |
+| No grid charging while the other battery discharges | on | Optional rule, on by default but without effect until a power sensor is chosen. Off: the other battery is ignored. It is not applied below the minimum state of charge: then the battery has to be charged. |
+| Other battery's power | Ferroamp's *Battery Power* (EnergyHub) | Leave empty if there is no other battery. |
 | The other battery discharges when its power is | positive or negative | Check in Home Assistant, §10. Counts above 50 W. |
 
 ### The sensors

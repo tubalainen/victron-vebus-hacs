@@ -60,6 +60,8 @@ from .const import (
     CONF_PS_CAPACITY,
     CONF_PS_CHARGE_MAX_SOC,
     CONF_PS_EFFICIENCY,
+    CONF_PS_ENABLED,
+    CONF_PS_HOUSE_BATTERY_BLOCK,
     CONF_PS_HOUSE_BATTERY_DISCHARGING,
     CONF_PS_HOUSE_BATTERY_ENTITY,
     CONF_PS_MAX_GRID_CHARGE,
@@ -545,10 +547,10 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
     async def async_step_peak_shaving(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Set up the price plan. It is on once the price entity is chosen."""
+        """Set up the price plan. Optional: checked only when it is enabled."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input.get(CONF_PS_PRICE_ENTITY):
+            if user_input.get(CONF_PS_ENABLED):
                 errors = self._peak_shaving_errors(user_input)
             if not errors:
                 options = {
@@ -569,14 +571,20 @@ class VeBusOptionsFlow(OptionsFlowWithReload):
     def _peak_shaving_errors(self, user_input: dict[str, Any]) -> dict[str, str]:
         """Return what is missing or wrong in the price plan's options."""
         errors: dict[str, str] = {}
-        for key in (CONF_PS_SOC_ENTITY, CONF_PS_CAPACITY, CONF_PS_BATTERY_COST):
+        for key in (
+            CONF_PS_PRICE_ENTITY,
+            CONF_PS_SOC_ENTITY,
+            CONF_PS_CAPACITY,
+            CONF_PS_BATTERY_COST,
+        ):
             if user_input.get(key) in (None, ""):
                 errors[key] = "ps_required"
-        price = self.hass.states.get(user_input[CONF_PS_PRICE_ENTITY])
-        if price is None or not isinstance(
-            price.attributes.get("raw_today"), (list, tuple)
-        ):
-            errors[CONF_PS_PRICE_ENTITY] = "ps_price_entity_not_supported"
+        if price_entity := user_input.get(CONF_PS_PRICE_ENTITY):
+            price = self.hass.states.get(price_entity)
+            if price is None or not isinstance(
+                price.attributes.get("raw_today"), (list, tuple)
+            ):
+                errors[CONF_PS_PRICE_ENTITY] = "ps_price_entity_not_supported"
         if user_input.get(CONF_PS_MIN_SOC, 0) > user_input.get(
             CONF_PS_CHARGE_MAX_SOC, 100
         ):
@@ -883,6 +891,7 @@ def _number(
 def _peak_shaving_schema() -> vol.Schema:
     return vol.Schema(
         {
+            vol.Required(CONF_PS_ENABLED, default=False): BooleanSelector(),
             vol.Optional(CONF_PS_PRICE_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="sensor")
             ),
@@ -906,6 +915,7 @@ def _peak_shaving_schema() -> vol.Schema:
             vol.Required(
                 CONF_PS_MAX_GRID_CHARGE, default=DEFAULT_PS_MAX_GRID_CHARGE
             ): _number(0, 10000, "W", 10),
+            vol.Required(CONF_PS_HOUSE_BATTERY_BLOCK, default=True): BooleanSelector(),
             vol.Optional(CONF_PS_HOUSE_BATTERY_ENTITY): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="power")
             ),

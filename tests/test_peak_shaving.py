@@ -24,6 +24,8 @@ from custom_components.victron_vebus.const import (
     CONF_PS_CAPACITY,
     CONF_PS_CHARGE_MAX_SOC,
     CONF_PS_EFFICIENCY,
+    CONF_PS_ENABLED,
+    CONF_PS_HOUSE_BATTERY_BLOCK,
     CONF_PS_HOUSE_BATTERY_DISCHARGING,
     CONF_PS_HOUSE_BATTERY_ENTITY,
     CONF_PS_MAX_GRID_CHARGE,
@@ -63,6 +65,7 @@ NEXT_DISCHARGE = f"sensor.{PREFIX}_price_plan_next_discharge"
 PRICES_OK = f"binary_sensor.{PREFIX}_price_plan_prices_ok"
 
 OPTIONS: dict[str, Any] = {
+    CONF_PS_ENABLED: True,
     CONF_PS_PRICE_ENTITY: PRICE,
     CONF_PS_SOC_ENTITY: SOC,
     CONF_PS_CAPACITY: 5.12,
@@ -241,6 +244,52 @@ async def test_other_battery_blocks_charging(
         hass.states.async_set(HOUSE, state)
         await hass.async_block_till_done()
         assert hass.states.get(ACTION).state == "charge"
+
+
+async def test_other_battery_does_not_block_a_needed_charge(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """Below the minimum state of charge the battery is charged regardless."""
+    hass.states.async_set(SOC, "3")
+    hass.states.async_set(HOUSE, "800")
+    _set_prices(hass, CHEAP_THEN_DEAR)
+    advisor = await _setup(
+        hass, _entry(**{**OPTIONS, CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE})
+    )
+    action = hass.states.get(ACTION)
+    assert action.state == "charge"
+    assert action.attributes["charge_blocked"] is False
+
+    # Back above the minimum, the rule applies again.
+    hass.states.async_set(SOC, "6")
+    await advisor.async_replan()
+    await hass.async_block_till_done()
+    action = hass.states.get(ACTION)
+    assert action.attributes["planned_action"] == "charge"
+    assert action.state == "hold"
+
+
+async def test_other_battery_rule_is_optional(
+    hass: HomeAssistant, fake_mk3: FakeMK3
+) -> None:
+    """With the rule off, the other battery's sensor changes nothing."""
+    hass.states.async_set(SOC, "10")
+    hass.states.async_set(HOUSE, "800")
+    _set_prices(hass, CHEAP_THEN_DEAR)
+    advisor = await _setup(
+        hass,
+        _entry(
+            **{
+                **OPTIONS,
+                CONF_PS_HOUSE_BATTERY_ENTITY: HOUSE,
+                CONF_PS_HOUSE_BATTERY_BLOCK: False,
+            }
+        ),
+    )
+    assert advisor.config.house_battery_entity is None
+    action = hass.states.get(ACTION)
+    assert action.state == "charge"
+    assert action.attributes["charge_blocked"] is False
 
 
 async def test_other_battery_positive_sign(
@@ -475,6 +524,8 @@ async def test_diagnostics_and_unload(hass: HomeAssistant, fake_mk3: FakeMK3) ->
 def test_options_that_are_not_enough() -> None:
     """The advice needs the price, the state of charge, capacity and cost."""
     assert AdvisorConfig.from_options({}) is None
+    # Optional: everything filled in but not enabled is off.
+    assert AdvisorConfig.from_options({**OPTIONS, CONF_PS_ENABLED: False}) is None
     for missing in OPTIONS:
         if missing == CONF_PS_MIN_SOC:
             continue
@@ -511,6 +562,7 @@ async def _open_step(hass: HomeAssistant, entry: MockConfigEntry) -> str:
 
 
 FORM: dict[str, Any] = {
+    CONF_PS_ENABLED: True,
     CONF_PS_PRICE_ENTITY: PRICE,
     CONF_PS_PRICE_MULTIPLIER: 1.0,
     CONF_PS_PRICE_ADDER: 0.0,
@@ -522,6 +574,7 @@ FORM: dict[str, Any] = {
     CONF_PS_CHARGE_MAX_SOC: 95,
     CONF_PS_ALLOW_GRID_CHARGE: True,
     CONF_PS_MAX_GRID_CHARGE: 500,
+    CONF_PS_HOUSE_BATTERY_BLOCK: True,
     CONF_PS_HOUSE_BATTERY_DISCHARGING: "positive",
 }
 
@@ -537,7 +590,21 @@ async def test_options_flow(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
     assert result["menu_options"] == ["settings", "peak_shaving"]
     hass.config_entries.options.async_abort(result["flow_id"])
 
-    # A price sensor without the price list, and the rest missing.
+    # Not enabled: nothing is required and nothing is checked.
+    flow_id = await _open_step(hass, entry)
+    off = {
+        key: value
+        for key, value in FORM.items()
+        if key not in (CONF_PS_PRICE_ENTITY, CONF_PS_SOC_ENTITY, CONF_PS_CAPACITY)
+    }
+    off[CONF_PS_ENABLED] = False
+    result = await hass.config_entries.options.async_configure(flow_id, off)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.runtime_data.advisor is None
+    assert hass.states.get(ACTION) is None
+
+    # Enabled with a price sensor without the price list, and the rest missing.
     hass.states.async_set(PRICE, "1.0")
     flow_id = await _open_step(hass, entry)
     incomplete = {
@@ -556,6 +623,12 @@ async def test_options_flow(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
         CONF_PS_BATTERY_COST: "ps_required",
         CONF_PS_CHARGE_MAX_SOC: "ps_soc_limits",
     }
+    # Enabled without a price sensor at all.
+    result = await hass.config_entries.options.async_configure(
+        flow_id,
+        {key: value for key, value in FORM.items() if key != CONF_PS_PRICE_ENTITY},
+    )
+    assert result["errors"] == {CONF_PS_PRICE_ENTITY: "ps_required"}
 
     # Complete: stored, and the entry is reloaded with the advice.
     _set_prices(hass, DEAR_THEN_CHEAP)
@@ -566,14 +639,13 @@ async def test_options_flow(hass: HomeAssistant, fake_mk3: FakeMK3) -> None:
     assert entry.runtime_data.advisor is not None
     assert hass.states.get(ACTION).state == "self_consume"
 
-    # Clearing the price sensor turns it off; the other values are kept as
-    # entered, the ones left out are gone.
+    # Turning it off keeps the values and removes the advice.
     flow_id = await _open_step(hass, entry)
-    cleared = {key: value for key, value in FORM.items() if key != CONF_PS_PRICE_ENTITY}
-    result = await hass.config_entries.options.async_configure(flow_id, cleared)
+    disabled = {**FORM, CONF_PS_ENABLED: False}
+    result = await hass.config_entries.options.async_configure(flow_id, disabled)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options == {CONF_SCAN_INTERVAL: 30, **cleared}
+    assert entry.options == {CONF_SCAN_INTERVAL: 30, **disabled}
     assert entry.runtime_data.advisor is None
 
 

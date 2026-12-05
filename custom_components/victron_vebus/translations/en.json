@@ -171,8 +171,9 @@
       },
       "peak_shaving": {
         "title": "Peak shaving on price",
-        "description": "Makes a plan from the prices of a Nord Pool sensor: when the battery would be charged from the grid, held, or carry the loads. **Advice only: nothing is sent to the Multi.** The plan is shown by the *Price plan* sensors. It is on once a price sensor is chosen; clear that field to turn it off.\n\nAll amounts are in the currency and unit of the price sensor (for example SEK/kWh or Öre/kWh).",
+        "description": "Optional. Makes a plan from the prices of a Nord Pool sensor: when the battery would be charged from the grid, held, or carry the loads. **Advice only: nothing is sent to the Multi.** The plan is shown by the *Price plan* sensors. Turn it on with the first field; the values below are kept while it is off.\n\nAll amounts are in the currency and unit of the price sensor (for example SEK/kWh or Öre/kWh).",
         "data": {
+          "ps_enabled": "Enable the price plan",
           "ps_price_entity": "Price sensor",
           "ps_price_multiplier": "Price multiplier",
           "ps_price_adder": "Added cost per kWh",
@@ -184,10 +185,12 @@
           "ps_charge_max_soc": "Charge from the grid up to",
           "ps_allow_grid_charge": "Allow charging from the grid",
           "ps_max_grid_charge": "Grid charging power",
-          "ps_house_battery_entity": "Other battery's power (optional)",
+          "ps_house_battery_block": "No grid charging while the other battery discharges",
+          "ps_house_battery_entity": "Other battery's power",
           "ps_house_battery_discharging": "The other battery discharges when its power is"
         },
         "data_description": {
+          "ps_enabled": "Off: no plan is made and the Price plan sensors are not created.",
           "ps_price_entity": "A sensor of the HACS integration custom-components/nordpool, which lists the prices in the attributes raw_today and raw_tomorrow.",
           "ps_price_multiplier": "What a kWh costs is spot price × multiplier + added cost. Use 1 when the sensor already includes VAT (that integration's default), 1.25 for 25 % VAT when it doesn't.",
           "ps_price_adder": "Costs per kWh on top of the spot price that the sensor doesn't include: energy tax, the grid fee per kWh, the supplier's surcharge. The losses of a cycle are bought at the full price, so leaving this at 0 makes cycling look better than it is.",
@@ -199,7 +202,8 @@
           "ps_charge_max_soc": "Grid charging stops here.",
           "ps_allow_grid_charge": "Off: the plan only decides when the battery may discharge.",
           "ps_max_grid_charge": "AC power used for charging in the plan.",
-          "ps_house_battery_entity": "The power sensor of another battery on the same grid connection, for example the house's. While that battery discharges, a planned grid charge is shown as hold.",
+          "ps_house_battery_block": "Optional rule for a second battery on the same grid connection, for example the house's. On: while that battery discharges, a planned grid charge is shown as hold, so energy isn't moved from one battery to the other. Not applied below the minimum state of charge, when this battery has to be charged. Needs the power sensor below.",
+          "ps_house_battery_entity": "The power sensor of the other battery. Leave empty if there is none.",
           "ps_house_battery_discharging": "Check the sign in your installation: look at the sensor while that battery discharges."
         }
       }
@@ -208,7 +212,7 @@
       "acknowledge_required": "Confirm that you understand the risks to continue.",
       "invalid_value": "Invalid value: {error}",
       "command_failed": "The device did not accept the command: {error}",
-      "ps_required": "Needed when a price sensor is chosen.",
+      "ps_required": "Needed when the price plan is enabled.",
       "ps_price_entity_not_supported": "This sensor has no raw_today attribute with prices.",
       "ps_soc_limits": "Must not be below the minimum state of charge."
     },

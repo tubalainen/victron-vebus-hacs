@@ -34,6 +34,8 @@ from ..const import (
     CONF_PS_CAPACITY,
     CONF_PS_CHARGE_MAX_SOC,
     CONF_PS_EFFICIENCY,
+    CONF_PS_ENABLED,
+    CONF_PS_HOUSE_BATTERY_BLOCK,
     CONF_PS_HOUSE_BATTERY_DISCHARGING,
     CONF_PS_HOUSE_BATTERY_ENTITY,
     CONF_PS_MAX_GRID_CHARGE,
@@ -90,13 +92,17 @@ class AdvisorConfig:
     multiplier: float
     adder: float
     plan: PlanConfig
+    # The other battery's power, when its rule is on: no grid charging while
+    # that battery discharges.
     house_battery_entity: str | None
     # +1 when that battery discharges at positive power, -1 at negative.
     house_battery_sign: int
 
     @classmethod
     def from_options(cls, options: Mapping[str, Any]) -> AdvisorConfig | None:
-        """Return the configuration, or None while the advice is not set up."""
+        """Return the configuration, or None while the advice is off or incomplete."""
+        if not options.get(CONF_PS_ENABLED, False):
+            return None
         price_entity = options.get(CONF_PS_PRICE_ENTITY)
         soc_entity = options.get(CONF_PS_SOC_ENTITY)
         capacity = options.get(CONF_PS_CAPACITY)
@@ -124,13 +130,16 @@ class AdvisorConfig:
             _LOGGER.warning("The peak shaving options are not usable: %s", err)
             return None
         discharging = options.get(CONF_PS_HOUSE_BATTERY_DISCHARGING, PS_POSITIVE)
+        house_battery = None
+        if options.get(CONF_PS_HOUSE_BATTERY_BLOCK, True):
+            house_battery = options.get(CONF_PS_HOUSE_BATTERY_ENTITY) or None
         return cls(
             price_entity=price_entity,
             soc_entity=soc_entity,
             multiplier=float(options.get(CONF_PS_PRICE_MULTIPLIER, 1.0)),
             adder=float(options.get(CONF_PS_PRICE_ADDER, 0.0)),
             plan=plan,
-            house_battery_entity=options.get(CONF_PS_HOUSE_BATTERY_ENTITY) or None,
+            house_battery_entity=house_battery,
             house_battery_sign=-1 if discharging == PS_NEGATIVE else 1,
         )
 
@@ -412,9 +421,16 @@ class PeakShavingAdvisor:
 
     @property
     def charge_blocked(self) -> bool:
-        """Return True while the other battery discharges, so charging waits."""
+        """Return True while the other battery discharges, so charging waits.
+
+        Never below the minimum state of charge: then the battery has to be
+        charged, whatever the other one does.
+        """
         entity_id = self.config.house_battery_entity
         if entity_id is None:
+            return False
+        soc = _float_state(self.hass, self.config.soc_entity)
+        if soc is not None and soc < self.config.plan.min_soc:
             return False
         power = _float_state(self.hass, entity_id)
         return (
